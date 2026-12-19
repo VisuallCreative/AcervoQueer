@@ -17,7 +17,12 @@ import {
   DEFAULT_CATEGORIES,
   DEFAULT_SITE_SETTINGS,
 } from '../data/demoData';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  createLegacyFirestoreSession,
+  db,
+  handleFirestoreError,
+  OperationType,
+} from '../lib/firebase';
 import {
   CategoryItem,
   ClipItem,
@@ -679,6 +684,174 @@ export async function clearUserWatchHistory(uid: string): Promise<void> {
     await batch.commit();
   } catch (err) {
     console.warn('Could not clear user watch history:', err);
+  }
+}
+
+export interface LegacyMigrationResult {
+  clipsImported: number;
+  recsImported: number;
+  categoriesImported: number;
+  settingsImported: boolean;
+  skippedExisting: number;
+}
+
+export async function importCatalogFromLegacyDb(
+  authorId: string
+): Promise<LegacyMigrationResult> {
+  const { legacyDb, cleanup } = createLegacyFirestoreSession();
+  const result: LegacyMigrationResult = {
+    clipsImported: 0,
+    recsImported: 0,
+    categoriesImported: 0,
+    settingsImported: false,
+    skippedExisting: 0,
+  };
+
+  try {
+    const [
+      oldClipsSnap,
+      oldRecsSnap,
+      oldCatsSnap,
+      oldSettingsSnap,
+      newClipsSnap,
+      newRecsSnap,
+      newCatsSnap,
+      newSettingsSnap,
+    ] = await Promise.all([
+      getDocs(query(collection(legacyDb, 'clips'), limit(120))),
+      getDocs(query(collection(legacyDb, 'recommendations'), limit(80))),
+      getDocs(query(collection(legacyDb, 'categories'), limit(40))),
+      getDoc(doc(legacyDb, 'settings', 'site')),
+      getDocs(query(collection(db, 'clips'), limit(120))),
+      getDocs(query(collection(db, 'recommendations'), limit(80))),
+      getDocs(query(collection(db, 'categories'), limit(40))),
+      getDoc(doc(db, 'settings', 'site')),
+    ]);
+
+    const existingClipIds = new Set(newClipsSnap.docs.map((d) => d.id));
+    const existingRecIds = new Set(newRecsSnap.docs.map((d) => d.id));
+    const existingCatIds = new Set(newCatsSnap.docs.map((d) => d.id));
+
+    for (const d of oldCatsSnap.docs) {
+      if (existingCatIds.has(d.id)) {
+        result.skippedExisting += 1;
+        continue;
+      }
+      const data = d.data() as Record<string, unknown>;
+      const slug = slugifyCategory(String(data.slug || data.name || d.id)) || d.id.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+      const orderNum = Math.max(0, Math.min(1000, Math.round(Number(data.order) || 0)));
+      await setDoc(doc(db, 'categories', d.id), {
+        name: clampString(String(data.name || slug), 80) || slug,
+        slug: clampString(slug, 80),
+        description: clampString(typeof data.description === 'string' ? data.description : '', 280),
+        order: orderNum,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      result.categoriesImported += 1;
+    }
+
+    for (const d of oldClipsSnap.docs) {
+      if (existingClipIds.has(d.id)) {
+        result.skippedExisting += 1;
+        continue;
+      }
+      const data = d.data() as Record<string, unknown>;
+      const rawUrl = clampString(typeof data.videoUrl === 'string' ? data.videoUrl : '', 600);
+      const parsed = parseVideoLink(rawUrl);
+      const episodesRaw = Array.isArray(data.episodes)
+        ? (data.episodes as SeriesEpisodeItem[])
+        : [];
+      const episodes = sanitizeEpisodes(episodesRaw);
+      await setDoc(doc(db, 'clips', d.id), {
+        title: clampString(typeof data.title === 'string' ? data.title : '', 160) || 'Sem título',
+        productionType: data.productionType === 'serie' ? 'serie' : 'filme',
+        seasonEpisode: clampString(typeof data.seasonEpisode === 'string' ? data.seasonEpisode : '', 40),
+        videoUrl: clampString(parsed.isValid ? parsed.normalizedUrl : rawUrl, 600) || 'https://drive.google.com',
+        videoSource:
+          data.videoSource === 'gdrive' ||
+          data.videoSource === 'youtube' ||
+          data.videoSource === 'vimeo' ||
+          data.videoSource === 'external'
+            ? data.videoSource
+            : parsed.source,
+        videoUrlSubtitled: clampString(typeof data.videoUrlSubtitled === 'string' ? data.videoUrlSubtitled : '', 600),
+        videoUrlDubbed: clampString(typeof data.videoUrlDubbed === 'string' ? data.videoUrlDubbed : '', 600),
+        episodes,
+        driveFileId: clampString(typeof data.driveFileId === 'string' ? data.driveFileId : parsed.driveFileId || '', 128),
+        posterUrl: sanitizePosterUrl(typeof data.posterUrl === 'string' ? data.posterUrl : ''),
+        description: clampString(typeof data.description === 'string' ? data.description : '', 1200) || 'Sem descrição.',
+        characters: clampString(typeof data.characters === 'string' ? data.characters : '', 300),
+        categoryIds: sanitizeCategoryIds(
+          Array.isArray(data.categoryIds) ? data.categoryIds.map((c) => String(c)) : []
+        ),
+        representation:
+          clampString(typeof data.representation === 'string' ? data.representation : '', 120) ||
+          'Representatividade LGBTQIAPN+',
+        year: clampString(typeof data.year === 'string' ? data.year : '', 10),
+        duration: clampString(typeof data.duration === 'string' ? data.duration : '', 20),
+        curatorNote: clampString(typeof data.curatorNote === 'string' ? data.curatorNote : '', 400),
+        embeddable: Boolean(data.embeddable),
+        isFeatured: Boolean(data.isFeatured),
+        isDemo: Boolean(data.isDemo),
+        authorId: clampString(authorId, 128),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      result.clipsImported += 1;
+    }
+
+    for (const d of oldRecsSnap.docs) {
+      if (existingRecIds.has(d.id)) {
+        result.skippedExisting += 1;
+        continue;
+      }
+      const data = d.data() as Record<string, unknown>;
+      await setDoc(doc(db, 'recommendations', d.id), {
+        title: clampString(typeof data.title === 'string' ? data.title : '', 160) || 'Sem título',
+        productionType: data.productionType === 'serie' ? 'serie' : 'filme',
+        year: clampString(typeof data.year === 'string' ? data.year : '', 10) || '—',
+        posterUrl: sanitizePosterUrl(typeof data.posterUrl === 'string' ? data.posterUrl : ''),
+        synopsis: clampString(typeof data.synopsis === 'string' ? data.synopsis : '', 800) || 'Sem sinopse.',
+        representation:
+          clampString(typeof data.representation === 'string' ? data.representation : '', 160) ||
+          'Representatividade LGBTQIAPN+',
+        curatorReview:
+          clampString(typeof data.curatorReview === 'string' ? data.curatorReview : '', 800) || 'Indicação do acervo.',
+        rating: clampString(typeof data.rating === 'string' ? data.rating : '', 30),
+        categoryIds: sanitizeCategoryIds(
+          Array.isArray(data.categoryIds) ? data.categoryIds.map((c) => String(c)) : []
+        ),
+        externalUrl: clampString(typeof data.externalUrl === 'string' ? data.externalUrl : '', 600),
+        isFeatured: Boolean(data.isFeatured),
+        isDemo: Boolean(data.isDemo),
+        authorId: clampString(authorId, 128),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      result.recsImported += 1;
+    }
+
+    if (oldSettingsSnap.exists() && !newSettingsSnap.exists()) {
+      const data = oldSettingsSnap.data() as Record<string, unknown>;
+      await setDoc(doc(db, 'settings', 'site'), {
+        heroClipId: clampString(typeof data.heroClipId === 'string' ? data.heroClipId : '', 128),
+        heroTagline: clampString(typeof data.heroTagline === 'string' ? data.heroTagline : '', 240),
+        heroDescription: clampString(typeof data.heroDescription === 'string' ? data.heroDescription : '', 400),
+        whatsappUrl: clampString(typeof data.whatsappUrl === 'string' ? data.whatsappUrl : '', 300),
+        instagramUrl: clampString(typeof data.instagramUrl === 'string' ? data.instagramUrl : '', 300),
+        xUrl: clampString(typeof data.xUrl === 'string' ? data.xUrl : '', 300),
+        tiktokUrl: clampString(typeof data.tiktokUrl === 'string' ? data.tiktokUrl : '', 300),
+        updatedAt: serverTimestamp(),
+      });
+      result.settingsImported = true;
+    }
+
+    return result;
+  } finally {
+    await cleanup().catch(() => {
+      // Ignore cleanup errors for temporary migration app
+    });
   }
 }
 

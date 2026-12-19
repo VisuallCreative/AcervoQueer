@@ -1,4 +1,8 @@
-import { initializeApp } from 'firebase/app';
+import {
+  deleteApp,
+  getApps,
+  initializeApp,
+} from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
   doc,
@@ -9,31 +13,52 @@ import {
   persistentMultipleTabManager,
   type Firestore,
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import legacyFirebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+export const LEGACY_FIREBASE_CONFIG = legacyFirebaseConfig;
+
+export const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyANBBkK2gmTG5tBPYveJEnHHSj88cQIiOg',
+  authDomain: 'acervo-queer.firebaseapp.com',
+  projectId: 'acervo-queer',
+  storageBucket: 'acervo-queer.firebasestorage.app',
+  messagingSenderId: '668164315261',
+  appId: '1:668164315261:web:838fdd2010b7b11d983914',
+  measurementId: 'G-MBGQ4YSCM1',
+};
+
+const app = getApps().length > 0 ? getApps()[0] : initializeApp(FIREBASE_CONFIG);
 
 function createFirestoreInstance(): Firestore {
   if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') {
     try {
-      return initializeFirestore(
-        app,
-        {
-          localCache: persistentLocalCache({
-            tabManager: persistentMultipleTabManager(),
-          }),
-        },
-        firebaseConfig.firestoreDatabaseId
-      );
+      return initializeFirestore(app, {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      });
     } catch {
-      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+      return getFirestore(app);
     }
   }
-  return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  return getFirestore(app);
 }
 
 export const db = createFirestoreInstance();
 export const auth = getAuth(app);
+
+export function createLegacyFirestoreSession(): {
+  legacyDb: Firestore;
+  cleanup: () => Promise<void>;
+} {
+  const name = `legacy-migration-${Date.now()}`;
+  const legacyApp = initializeApp(LEGACY_FIREBASE_CONFIG, name);
+  const legacyDb = getFirestore(legacyApp, LEGACY_FIREBASE_CONFIG.firestoreDatabaseId);
+  return {
+    legacyDb,
+    cleanup: () => deleteApp(legacyApp),
+  };
+}
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
