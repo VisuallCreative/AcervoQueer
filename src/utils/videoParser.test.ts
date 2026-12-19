@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  extractGoogleDriveFileId,
+  parseVideoLink,
+  slugifyCategory,
+  buildDriveCheckMessage,
+} from './videoParser';
+
+test('extractGoogleDriveFileId handles standard /file/d/<ID>/view share URL', () => {
+  const res = extractGoogleDriveFileId('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz123456/view?usp=sharing');
+  assert.equal(res.id, '1AbCdEfGhIjKlMnOpQrStUvWxYz123456');
+  assert.equal(res.isFolder, false);
+});
+
+test('extractGoogleDriveFileId handles /open?id=<ID> and /uc?id=<ID>', () => {
+  assert.equal(
+    extractGoogleDriveFileId('https://drive.google.com/open?id=1xyzABC987654321_id').id,
+    '1xyzABC987654321_id'
+  );
+  assert.equal(
+    extractGoogleDriveFileId('https://drive.google.com/uc?id=1xyzABC987654321_id&export=download').id,
+    '1xyzABC987654321_id'
+  );
+});
+
+test('extractGoogleDriveFileId detects folder links cleanly and extracts ID', () => {
+  const res = extractGoogleDriveFileId('https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQr');
+  assert.equal(res.id, '1AbCdEfGhIjKlMnOpQr');
+  assert.equal(res.isFolder, true);
+  const mobile = extractGoogleDriveFileId('https://drive.google.com/drive/mobile/folders/1AbCdEfGhIjKlMnOpQr?usp=sharing');
+  assert.equal(mobile.id, '1AbCdEfGhIjKlMnOpQr');
+  assert.equal(mobile.isFolder, true);
+});
+
+test('parseVideoLink produces embeddable preview URL for Google Drive', () => {
+  const parsed = parseVideoLink('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz123456/view?usp=drive_link');
+  assert.equal(parsed.isValid, true);
+  assert.equal(parsed.source, 'gdrive');
+  assert.equal(parsed.embeddable, true);
+  assert.equal(parsed.embedUrl, 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz123456/preview');
+  assert.equal(parsed.driveFileId, '1AbCdEfGhIjKlMnOpQrStUvWxYz123456');
+});
+
+test('parseVideoLink embeds valid Google Drive folders and rejects invalid URLs', () => {
+  assert.equal(parseVideoLink('').errorCode, 'EMPTY');
+  assert.equal(parseVideoLink('not-a-url').errorCode, 'INVALID_URL');
+  assert.equal(parseVideoLink('javascript:alert(1)').errorCode, 'UNSUPPORTED_PROTOCOL');
+  const folder = parseVideoLink('https://drive.google.com/drive/folders/1234567890abc');
+  assert.equal(folder.isValid, true);
+  assert.equal(folder.isFolder, true);
+  assert.equal(folder.embeddable, true);
+  assert.equal(folder.embedUrl, 'https://drive.google.com/embeddedfolderview?id=1234567890abc#list');
+  assert.equal(parseVideoLink('https://drive.google.com/drive/folders/').errorCode, 'GDRIVE_FOLDER');
+  assert.equal(parseVideoLink('https://drive.google.com/drive/my-drive').errorCode, 'GDRIVE_MISSING_ID');
+});
+
+test('parseVideoLink handles YouTube, Vimeo, and external links', () => {
+  const yt = parseVideoLink('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  assert.equal(yt.source, 'youtube');
+  assert.equal(yt.embeddable, true);
+  assert.equal(yt.embedUrl, 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+
+  const vimeo = parseVideoLink('https://vimeo.com/76979871');
+  assert.equal(vimeo.source, 'vimeo');
+  assert.equal(vimeo.embeddable, true);
+  assert.equal(vimeo.embedUrl, 'https://player.vimeo.com/video/76979871');
+
+  const ext = parseVideoLink('https://example.org/videos/cena-especial');
+  assert.equal(ext.source, 'external');
+  assert.equal(ext.embeddable, false);
+  assert.equal(ext.isValid, true);
+});
+
+test('slugifyCategory normalizes Portuguese accents', () => {
+  assert.equal(slugifyCategory('Casais sáficos'), 'casais-saficos');
+  assert.equal(slugifyCategory('Filmes LGBTQIAPN+'), 'filmes-lgbtqiapn');
+  assert.equal(slugifyCategory('Histórias trans'), 'historias-trans');
+});
+
+test('buildDriveCheckMessage returns helpful Portuguese guidance', () => {
+  assert.match(buildDriveCheckMessage('permission_required'), /Qualquer pessoa com o link/);
+  assert.match(buildDriveCheckMessage('quota_exceeded'), /limite/);
+  assert.match(buildDriveCheckMessage('not_found'), /não encontrado/);
+});

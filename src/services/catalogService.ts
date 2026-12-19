@@ -1,0 +1,641 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
+import {
+  DEFAULT_CATEGORIES,
+  DEFAULT_SITE_SETTINGS,
+} from '../data/demoData';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  CategoryItem,
+  ClipItem,
+  DriveCheckResult,
+  ProductionType,
+  RecommendationItem,
+  SeriesEpisodeItem,
+  SiteSettings,
+} from '../types';
+import { isValidPosterDataUrl, MAX_POSTER_DATA_URL_LENGTH } from '../utils/imageUpload';
+import { parseVideoLink, slugifyCategory } from '../utils/videoParser';
+import { MAX_WATCH_HISTORY, WatchHistoryEntry } from '../utils/watchHistory';
+
+function toMs(val: unknown): number {
+  if (val instanceof Timestamp) return val.toMillis();
+  if (typeof val === 'number') return val;
+  if (typeof val === 'string') {
+    const parsed = Date.parse(val);
+    return Number.isNaN(parsed) ? Date.now() : parsed;
+  }
+  return Date.now();
+}
+
+function makeDocId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `${prefix}-${Date.now().toString(36)}-${rand}`.replace(/[^a-zA-Z0-9_-]/g, '');
+}
+
+function clampString(val: string | undefined, max: number): string {
+  return (val || '').trim().slice(0, max);
+}
+
+function sanitizePosterUrl(val: string | undefined): string {
+  const clean = (val || '').trim();
+  if (!clean) return '';
+  if (clean.startsWith('data:image/')) {
+    return isValidPosterDataUrl(clean) ? clean.slice(0, MAX_POSTER_DATA_URL_LENGTH) : '';
+  }
+  return clean.slice(0, 600);
+}
+
+function sanitizeCategoryIds(ids: string[]): string[] {
+  const clean = ids
+    .map((id) => slugifyCategory(id))
+    .filter((id) => id.length >= 1 && id.length <= 80);
+  return Array.from(new Set(clean)).slice(0, 10);
+}
+
+function mapClipDoc(id: string, data: Record<string, unknown>): ClipItem {
+  return {
+    id,
+    title: String(data.title || ''),
+    productionType: data.productionType === 'serie' ? 'serie' : 'filme',
+    seasonEpisode: String(data.seasonEpisode || ''),
+    videoUrl: String(data.videoUrl || ''),
+    videoSource:
+      data.videoSource === 'gdrive' ||
+      data.videoSource === 'youtube' ||
+      data.videoSource === 'vimeo'
+        ? data.videoSource
+        : 'external',
+    videoUrlSubtitled: typeof data.videoUrlSubtitled === 'string' ? data.videoUrlSubtitled : '',
+    videoUrlDubbed: typeof data.videoUrlDubbed === 'string' ? data.videoUrlDubbed : '',
+    episodes: Array.isArray(data.episodes)
+      ? data.episodes
+          .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+          .map((item, idx) => ({
+            id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `ep-${idx + 1}`,
+            season: typeof item.season === 'string' ? item.season : '',
+            episode: typeof item.episode === 'string' ? item.episode : '',
+            title: typeof item.title === 'string' ? item.title : '',
+            videoUrlSubtitled: typeof item.videoUrlSubtitled === 'string' ? item.videoUrlSubtitled : '',
+            videoUrlDubbed: typeof item.videoUrlDubbed === 'string' ? item.videoUrlDubbed : '',
+          }))
+      : [],
+    driveFileId: String(data.driveFileId || ''),
+    posterUrl: String(data.posterUrl || ''),
+    description: String(data.description || ''),
+    characters: String(data.characters || ''),
+    categoryIds: Array.isArray(data.categoryIds)
+      ? data.categoryIds.map((c) => String(c))
+      : [],
+    representation: String(data.representation || 'Representatividade LGBTQIAPN+'),
+    year: String(data.year || ''),
+    duration: String(data.duration || ''),
+    curatorNote: String(data.curatorNote || ''),
+    embeddable: Boolean(data.embeddable),
+    isFeatured: Boolean(data.isFeatured),
+    isDemo: Boolean(data.isDemo),
+    authorId: String(data.authorId || ''),
+    createdAtMs: toMs(data.createdAt),
+    updatedAtMs: toMs(data.updatedAt),
+  };
+}
+
+function mapRecDoc(id: string, data: Record<string, unknown>): RecommendationItem {
+  return {
+    id,
+    title: String(data.title || ''),
+    productionType: data.productionType === 'serie' ? 'serie' : 'filme',
+    year: String(data.year || ''),
+    posterUrl: String(data.posterUrl || ''),
+    synopsis: String(data.synopsis || ''),
+    representation: String(data.representation || ''),
+    curatorReview: String(data.curatorReview || ''),
+    rating: String(data.rating || ''),
+    categoryIds: Array.isArray(data.categoryIds)
+      ? data.categoryIds.map((c) => String(c))
+      : [],
+    externalUrl: String(data.externalUrl || ''),
+    isFeatured: Boolean(data.isFeatured),
+    isDemo: Boolean(data.isDemo),
+    authorId: String(data.authorId || ''),
+    createdAtMs: toMs(data.createdAt),
+    updatedAtMs: toMs(data.updatedAt),
+  };
+}
+
+function mapCategoryDoc(id: string, data: Record<string, unknown>): CategoryItem {
+  return {
+    id,
+    name: String(data.name || ''),
+    slug: String(data.slug || id),
+    description: String(data.description || ''),
+    order: typeof data.order === 'number' ? data.order : 99,
+    createdAtMs: toMs(data.createdAt),
+    updatedAtMs: toMs(data.updatedAt),
+  };
+}
+
+export async function fetchAllCatalogData(): Promise<{
+  clips: ClipItem[];
+  recommendations: RecommendationItem[];
+  categories: CategoryItem[];
+  settings: SiteSettings;
+  hasRealClips: boolean;
+  hasRealRecommendations: boolean;
+  hasRealCategories: boolean;
+}> {
+  let clips: ClipItem[] = [];
+  let recommendations: RecommendationItem[] = [];
+  let categories: CategoryItem[] = [];
+  let settings: SiteSettings = { ...DEFAULT_SITE_SETTINGS };
+
+  try {
+    const clipSnap = await getDocs(
+      query(collection(db, 'clips'), limit(120))
+    ).catch((error) => {
+      handleFirestoreError(error, OperationType.LIST, 'clips');
+    });
+    clips = clipSnap.docs
+      .map((d) => mapClipDoc(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  } catch (err) {
+    console.warn('Could not load clips from Firestore, falling back to demo preview:', err);
+  }
+
+  try {
+    const recSnap = await getDocs(
+      query(collection(db, 'recommendations'), limit(80))
+    ).catch((error) => {
+      handleFirestoreError(error, OperationType.LIST, 'recommendations');
+    });
+    recommendations = recSnap.docs
+      .map((d) => mapRecDoc(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  } catch (err) {
+    console.warn('Could not load recommendations from Firestore:', err);
+  }
+
+  try {
+    const catSnap = await getDocs(
+      query(collection(db, 'categories'), limit(40))
+    ).catch((error) => {
+      handleFirestoreError(error, OperationType.LIST, 'categories');
+    });
+    categories = catSnap.docs
+      .map((d) => mapCategoryDoc(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => a.order - b.order);
+  } catch (err) {
+    console.warn('Could not load categories from Firestore:', err);
+  }
+
+  try {
+    const settingsSnap = await getDoc(doc(db, 'settings', 'site')).catch((error) => {
+      handleFirestoreError(error, OperationType.GET, 'settings/site');
+    });
+    if (settingsSnap.exists()) {
+      const data = settingsSnap.data() as Record<string, unknown>;
+      settings = {
+        heroClipId: String(data.heroClipId || DEFAULT_SITE_SETTINGS.heroClipId),
+        heroTagline: String(data.heroTagline || DEFAULT_SITE_SETTINGS.heroTagline),
+        heroDescription: String(data.heroDescription || DEFAULT_SITE_SETTINGS.heroDescription),
+        whatsappUrl: String(data.whatsappUrl || DEFAULT_SITE_SETTINGS.whatsappUrl),
+        instagramUrl: String(data.instagramUrl || ''),
+        xUrl: String(data.xUrl || ''),
+        tiktokUrl: String(data.tiktokUrl || ''),
+      };
+    }
+  } catch (err) {
+    console.warn('Could not load site settings from Firestore:', err);
+  }
+
+  return {
+    clips,
+    recommendations,
+    categories,
+    settings,
+    hasRealClips: clips.length > 0,
+    hasRealRecommendations: recommendations.length > 0,
+    hasRealCategories: categories.length > 0,
+  };
+}
+
+export interface ClipInput {
+  title: string;
+  productionType: ProductionType;
+  seasonEpisode: string;
+  videoUrl: string;
+  videoUrlSubtitled?: string;
+  videoUrlDubbed?: string;
+  episodes?: SeriesEpisodeItem[];
+  posterUrl: string;
+  description: string;
+  characters: string;
+  categoryIds: string[];
+  representation: string;
+  year: string;
+  duration: string;
+  curatorNote: string;
+  isFeatured: boolean;
+  isDemo: boolean;
+}
+
+function normalizeOptionalVideoUrl(raw: string | undefined): string {
+  const clean = (raw || '').trim();
+  if (!clean) return '';
+  const parsed = parseVideoLink(clean);
+  return clampString(parsed.isValid ? parsed.normalizedUrl : clean, 600);
+}
+
+function sanitizeEpisodes(list: SeriesEpisodeItem[] | undefined): SeriesEpisodeItem[] {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((item, idx) => ({
+      id: clampString(item.id || `ep-${idx + 1}`, 64).replace(/[^a-zA-Z0-9_-]/g, '') || `ep-${idx + 1}`,
+      season: clampString(item.season, 40),
+      episode: clampString(item.episode, 24),
+      title: clampString(item.title, 120),
+      videoUrlSubtitled: normalizeOptionalVideoUrl(item.videoUrlSubtitled),
+      videoUrlDubbed: normalizeOptionalVideoUrl(item.videoUrlDubbed),
+    }))
+    .filter((item) => Boolean(item.videoUrlSubtitled || item.videoUrlDubbed))
+    .slice(0, 100);
+}
+
+function pickPrimaryClipUrl(
+  subUrl: string,
+  dubUrl: string,
+  episodes: SeriesEpisodeItem[],
+  fallbackUrl: string
+): string {
+  if (subUrl) return subUrl;
+  if (dubUrl) return dubUrl;
+  for (const ep of episodes) {
+    if (ep.videoUrlSubtitled) return ep.videoUrlSubtitled;
+    if (ep.videoUrlDubbed) return ep.videoUrlDubbed;
+  }
+  return fallbackUrl;
+}
+
+export async function createClip(input: ClipInput, authorId: string): Promise<string> {
+  const subUrl = normalizeOptionalVideoUrl(input.videoUrlSubtitled);
+  const dubUrl = normalizeOptionalVideoUrl(input.videoUrlDubbed);
+  const episodes = sanitizeEpisodes(input.episodes);
+  const primaryRaw = pickPrimaryClipUrl(subUrl, dubUrl, episodes, input.videoUrl);
+  const parsed = parseVideoLink(primaryRaw);
+  const clipId = makeDocId('clip');
+  const payload = {
+    title: clampString(input.title, 160),
+    productionType: input.productionType === 'serie' ? 'serie' : 'filme',
+    seasonEpisode: clampString(input.seasonEpisode, 40),
+    videoUrl: clampString(parsed.isValid ? parsed.normalizedUrl : primaryRaw, 600),
+    videoSource: parsed.source,
+    videoUrlSubtitled: subUrl,
+    videoUrlDubbed: dubUrl,
+    episodes,
+    driveFileId: clampString(parsed.driveFileId || '', 128),
+    posterUrl: sanitizePosterUrl(input.posterUrl),
+    description: clampString(input.description, 1200),
+    characters: clampString(input.characters, 300),
+    categoryIds: sanitizeCategoryIds(input.categoryIds),
+    representation: clampString(input.representation || 'Representatividade LGBTQIAPN+', 120),
+    year: clampString(input.year, 10),
+    duration: clampString(input.duration, 20),
+    curatorNote: clampString(input.curatorNote, 400),
+    embeddable: Boolean(parsed.embeddable),
+    isFeatured: Boolean(input.isFeatured),
+    isDemo: Boolean(input.isDemo),
+    authorId: clampString(authorId, 128),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'clips', clipId), payload);
+    return clipId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `clips/${clipId}`);
+  }
+}
+
+export async function updateClip(clipId: string, input: ClipInput): Promise<void> {
+  const subUrl = normalizeOptionalVideoUrl(input.videoUrlSubtitled);
+  const dubUrl = normalizeOptionalVideoUrl(input.videoUrlDubbed);
+  const episodes = sanitizeEpisodes(input.episodes);
+  const primaryRaw = pickPrimaryClipUrl(subUrl, dubUrl, episodes, input.videoUrl);
+  const parsed = parseVideoLink(primaryRaw);
+  const payload = {
+    title: clampString(input.title, 160),
+    productionType: input.productionType === 'serie' ? 'serie' : 'filme',
+    seasonEpisode: clampString(input.seasonEpisode, 40),
+    videoUrl: clampString(parsed.isValid ? parsed.normalizedUrl : primaryRaw, 600),
+    videoSource: parsed.source,
+    videoUrlSubtitled: subUrl,
+    videoUrlDubbed: dubUrl,
+    episodes,
+    driveFileId: clampString(parsed.driveFileId || '', 128),
+    posterUrl: sanitizePosterUrl(input.posterUrl),
+    description: clampString(input.description, 1200),
+    characters: clampString(input.characters, 300),
+    categoryIds: sanitizeCategoryIds(input.categoryIds),
+    representation: clampString(input.representation || 'Representatividade LGBTQIAPN+', 120),
+    year: clampString(input.year, 10),
+    duration: clampString(input.duration, 20),
+    curatorNote: clampString(input.curatorNote, 400),
+    embeddable: Boolean(parsed.embeddable),
+    isFeatured: Boolean(input.isFeatured),
+    isDemo: Boolean(input.isDemo),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await updateDoc(doc(db, 'clips', clipId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `clips/${clipId}`);
+  }
+}
+
+export async function deleteClip(clipId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'clips', clipId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `clips/${clipId}`);
+  }
+}
+
+export interface RecommendationInput {
+  title: string;
+  productionType: ProductionType;
+  year: string;
+  posterUrl: string;
+  synopsis: string;
+  representation: string;
+  curatorReview: string;
+  rating: string;
+  categoryIds: string[];
+  externalUrl: string;
+  isFeatured: boolean;
+  isDemo: boolean;
+}
+
+export async function createRecommendation(
+  input: RecommendationInput,
+  authorId: string
+): Promise<string> {
+  const recId = makeDocId('rec');
+  const payload = {
+    title: clampString(input.title, 160),
+    productionType: input.productionType === 'serie' ? 'serie' : 'filme',
+    year: clampString(input.year, 10),
+    posterUrl: sanitizePosterUrl(input.posterUrl),
+    synopsis: clampString(input.synopsis, 800),
+    representation: clampString(input.representation, 160),
+    curatorReview: clampString(input.curatorReview, 800),
+    rating: clampString(input.rating, 30),
+    categoryIds: sanitizeCategoryIds(input.categoryIds),
+    externalUrl: clampString(input.externalUrl, 600),
+    isFeatured: Boolean(input.isFeatured),
+    isDemo: Boolean(input.isDemo),
+    authorId: clampString(authorId, 128),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'recommendations', recId), payload);
+    return recId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `recommendations/${recId}`);
+  }
+}
+
+export async function updateRecommendation(
+  recId: string,
+  input: RecommendationInput
+): Promise<void> {
+  const payload = {
+    title: clampString(input.title, 160),
+    productionType: input.productionType === 'serie' ? 'serie' : 'filme',
+    year: clampString(input.year, 10),
+    posterUrl: sanitizePosterUrl(input.posterUrl),
+    synopsis: clampString(input.synopsis, 800),
+    representation: clampString(input.representation, 160),
+    curatorReview: clampString(input.curatorReview, 800),
+    rating: clampString(input.rating, 30),
+    categoryIds: sanitizeCategoryIds(input.categoryIds),
+    externalUrl: clampString(input.externalUrl, 600),
+    isFeatured: Boolean(input.isFeatured),
+    isDemo: Boolean(input.isDemo),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await updateDoc(doc(db, 'recommendations', recId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `recommendations/${recId}`);
+  }
+}
+
+export async function deleteRecommendation(recId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'recommendations', recId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `recommendations/${recId}`);
+  }
+}
+
+export async function saveCategory(input: {
+  id?: string;
+  name: string;
+  description: string;
+  order: number;
+}): Promise<string> {
+  const slug = slugifyCategory(input.name);
+  const categoryId = input.id || slug || makeDocId('cat');
+  const orderValue = Math.max(0, Math.min(1000, Math.round(Number(input.order) || 0)));
+
+  try {
+    if (input.id) {
+      await updateDoc(doc(db, 'categories', categoryId), {
+        name: clampString(input.name, 80),
+        slug: clampString(slug || categoryId, 80),
+        description: clampString(input.description, 280),
+        order: orderValue,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'categories', categoryId), {
+        name: clampString(input.name, 80),
+        slug: clampString(slug || categoryId, 80),
+        description: clampString(input.description, 280),
+        order: orderValue,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return categoryId;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      input.id ? OperationType.UPDATE : OperationType.CREATE,
+      `categories/${categoryId}`
+    );
+  }
+}
+
+export async function deleteCategory(categoryId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'categories', categoryId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `categories/${categoryId}`);
+  }
+}
+
+export async function saveSiteSettings(settings: SiteSettings): Promise<void> {
+  const payload = {
+    heroClipId: clampString(settings.heroClipId, 128),
+    heroTagline: clampString(settings.heroTagline, 240),
+    heroDescription: clampString(settings.heroDescription, 400),
+    whatsappUrl: clampString(settings.whatsappUrl, 300),
+    instagramUrl: clampString(settings.instagramUrl, 300),
+    xUrl: clampString(settings.xUrl, 300),
+    tiktokUrl: clampString(settings.tiktokUrl, 300),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'settings', 'site'), payload, { merge: false });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'settings/site');
+  }
+}
+
+export async function seedDefaultCategoriesToFirestore(): Promise<void> {
+  const batch = writeBatch(db);
+  for (const cat of DEFAULT_CATEGORIES) {
+    batch.set(doc(db, 'categories', cat.id), {
+      name: cat.name,
+      slug: cat.slug,
+      description: cat.description,
+      order: cat.order,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'categories');
+  }
+}
+
+export async function checkDriveLinkPermission(url: string): Promise<DriveCheckResult> {
+  const response = await fetch('/api/drive/check', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+
+  if (!response.ok) {
+    return {
+      status: 'unknown',
+      fileId: null,
+      embedUrl: null,
+      contentType: null,
+      message: 'Não foi possível contatar o verificador do Google Drive agora.',
+    };
+  }
+
+  return (await response.json()) as DriveCheckResult;
+}
+
+export async function fetchUserWatchHistory(uid: string): Promise<WatchHistoryEntry[]> {
+  if (!uid) return [];
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'users', uid, 'watchHistory'), limit(MAX_WATCH_HISTORY))
+    );
+    const items: WatchHistoryEntry[] = [];
+    for (const d of snap.docs) {
+      const data = d.data() as Record<string, unknown>;
+      const clipId = typeof data.clipId === 'string' && data.clipId ? data.clipId : d.id;
+      const watchedAt = toMs(data.updatedAt);
+      const entry: WatchHistoryEntry = { clipId, watchedAt };
+      if (typeof data.stoppedAtSec === 'number' && Number.isFinite(data.stoppedAtSec) && data.stoppedAtSec > 0) {
+        entry.stoppedAtSec = Math.floor(data.stoppedAtSec);
+      }
+      if (typeof data.durationSec === 'number' && Number.isFinite(data.durationSec) && data.durationSec > 0) {
+        entry.durationSec = Math.floor(data.durationSec);
+      }
+      items.push(entry);
+    }
+    return items.sort((a, b) => b.watchedAt - a.watchedAt).slice(0, MAX_WATCH_HISTORY);
+  } catch (err) {
+    console.warn('Could not load user watch history:', err);
+    return [];
+  }
+}
+
+export async function saveUserWatchProgress(
+  uid: string,
+  entry: WatchHistoryEntry
+): Promise<void> {
+  if (!uid || !entry.clipId) return;
+  try {
+    const payload: Record<string, unknown> = {
+      clipId: clampString(entry.clipId, 128),
+      stoppedAtSec:
+        typeof entry.stoppedAtSec === 'number' && Number.isFinite(entry.stoppedAtSec) && entry.stoppedAtSec >= 0
+          ? Math.min(86400, Math.floor(entry.stoppedAtSec))
+          : 0,
+      durationSec:
+        typeof entry.durationSec === 'number' && Number.isFinite(entry.durationSec) && entry.durationSec >= 0
+          ? Math.min(86400, Math.floor(entry.durationSec))
+          : 0,
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'users', uid, 'watchHistory', entry.clipId), payload);
+  } catch (err) {
+    console.warn('Could not save user watch progress:', err);
+  }
+}
+
+export async function deleteUserWatchProgress(uid: string, clipId: string): Promise<void> {
+  if (!uid || !clipId) return;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'watchHistory', clipId));
+  } catch (err) {
+    console.warn('Could not delete user watch progress:', err);
+  }
+}
+
+export async function clearUserWatchHistory(uid: string): Promise<void> {
+  if (!uid) return;
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'users', uid, 'watchHistory'), limit(MAX_WATCH_HISTORY))
+    );
+    if (snap.empty) return;
+    const batch = writeBatch(db);
+    for (const d of snap.docs) {
+      batch.delete(d.ref);
+    }
+    await batch.commit();
+  } catch (err) {
+    console.warn('Could not clear user watch history:', err);
+  }
+}
+
+export { limit, orderBy };

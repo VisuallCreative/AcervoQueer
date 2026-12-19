@@ -1,0 +1,6 @@
+{
+  "name": "Acervo Queer",
+  "description": "Plataforma independente de curadoria e organização de filmes e séries completos com representatividade LGBTQIAPN+.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

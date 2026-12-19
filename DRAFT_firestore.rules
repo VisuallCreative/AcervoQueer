@@ -1,0 +1,219 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == 'kawanyuri35@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidCategoryList(listData) {
+      return listData is list &&
+        listData.size() <= 10 &&
+        (listData.size() == 0 || (listData[0] is string && listData[0].size() >= 1 && listData[0].size() <= 80));
+    }
+
+    function isValidClip(data) {
+      return data.keys().hasAll([
+          'title', 'productionType', 'videoUrl', 'videoSource', 'description',
+          'categoryIds', 'representation', 'embeddable', 'isFeatured', 'isDemo',
+          'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'productionType', 'seasonEpisode', 'videoUrl', 'videoSource',
+          'driveFileId', 'posterUrl', 'description', 'characters', 'categoryIds',
+          'representation', 'year', 'duration', 'curatorNote', 'embeddable',
+          'isFeatured', 'isDemo', 'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.productionType in ['filme', 'serie'] &&
+        isValidOptionalString(data, 'seasonEpisode', 40) &&
+        data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 600 &&
+        data.videoSource in ['gdrive', 'youtube', 'vimeo', 'external'] &&
+        isValidOptionalString(data, 'driveFileId', 128) &&
+        isValidOptionalString(data, 'posterUrl', 600) &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 1200 &&
+        isValidOptionalString(data, 'characters', 300) &&
+        isValidCategoryList(data.categoryIds) &&
+        data.representation is string && data.representation.size() >= 1 && data.representation.size() <= 120 &&
+        isValidOptionalString(data, 'year', 10) &&
+        isValidOptionalString(data, 'duration', 20) &&
+        isValidOptionalString(data, 'curatorNote', 400) &&
+        data.embeddable is bool &&
+        data.isFeatured is bool &&
+        data.isDemo is bool &&
+        data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRecommendation(data) {
+      return data.keys().hasAll([
+          'title', 'productionType', 'year', 'synopsis', 'representation',
+          'curatorReview', 'categoryIds', 'isFeatured', 'isDemo',
+          'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'productionType', 'year', 'posterUrl', 'synopsis',
+          'representation', 'curatorReview', 'rating', 'categoryIds',
+          'externalUrl', 'isFeatured', 'isDemo', 'authorId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.productionType in ['filme', 'serie'] &&
+        data.year is string && data.year.size() >= 1 && data.year.size() <= 10 &&
+        isValidOptionalString(data, 'posterUrl', 600) &&
+        data.synopsis is string && data.synopsis.size() >= 1 && data.synopsis.size() <= 800 &&
+        data.representation is string && data.representation.size() >= 1 && data.representation.size() <= 160 &&
+        data.curatorReview is string && data.curatorReview.size() >= 1 && data.curatorReview.size() <= 800 &&
+        isValidOptionalString(data, 'rating', 30) &&
+        isValidCategoryList(data.categoryIds) &&
+        isValidOptionalString(data, 'externalUrl', 600) &&
+        data.isFeatured is bool &&
+        data.isDemo is bool &&
+        data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'order', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'slug', 'description', 'order', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        isValidOptionalString(data, 'description', 280) &&
+        data.order is number && data.order >= 0 && data.order <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['updatedAt']) &&
+        data.keys().hasOnly([
+          'heroClipId', 'heroTagline', 'heroDescription',
+          'whatsappUrl', 'instagramUrl', 'xUrl', 'tiktokUrl', 'updatedAt'
+        ]) &&
+        isValidOptionalString(data, 'heroClipId', 128) &&
+        isValidOptionalString(data, 'heroTagline', 240) &&
+        isValidOptionalString(data, 'heroDescription', 400) &&
+        isValidOptionalString(data, 'whatsappUrl', 300) &&
+        isValidOptionalString(data, 'instagramUrl', 300) &&
+        isValidOptionalString(data, 'xUrl', 300) &&
+        isValidOptionalString(data, 'tiktokUrl', 300) &&
+        data.updatedAt is timestamp;
+    }
+
+    match /clips/{clipId} {
+      allow list: if resource.data.title is string;
+      allow get: if isValidId(clipId);
+      allow create: if isSignedIn() && isValidId(clipId) && isValidClip(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isSignedIn() && isValidId(clipId) && isValidClip(incoming()) &&
+        isAdmin() &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'productionType', 'seasonEpisode', 'videoUrl', 'videoSource',
+          'driveFileId', 'posterUrl', 'description', 'characters', 'categoryIds',
+          'representation', 'year', 'duration', 'curatorNote', 'embeddable',
+          'isFeatured', 'isDemo', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isValidId(clipId) && isAdmin();
+    }
+
+    match /recommendations/{recId} {
+      allow list: if resource.data.title is string;
+      allow get: if isValidId(recId);
+      allow create: if isSignedIn() && isValidId(recId) && isValidRecommendation(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isSignedIn() && isValidId(recId) && isValidRecommendation(incoming()) &&
+        isAdmin() &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'productionType', 'year', 'posterUrl', 'synopsis',
+          'representation', 'curatorReview', 'rating', 'categoryIds',
+          'externalUrl', 'isFeatured', 'isDemo', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isValidId(recId) && isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow list: if resource.data.slug is string;
+      allow get: if isValidId(categoryId);
+      allow create: if isSignedIn() && isValidId(categoryId) && isValidCategory(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isSignedIn() && isValidId(categoryId) && isValidCategory(incoming()) &&
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'slug', 'description', 'order', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isValidId(categoryId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'site';
+      allow create: if isSignedIn() && isValidId(settingId) && settingId == 'site' &&
+        isValidSiteSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isSignedIn() && isValidId(settingId) && settingId == 'site' &&
+        isValidSiteSettings(incoming()) &&
+        isAdmin() &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'heroClipId', 'heroTagline', 'heroDescription',
+          'whatsappUrl', 'instagramUrl', 'xUrl', 'tiktokUrl', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if false;
+      allow write: if false;
+    }
+
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, write: if false;
+    }
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "entities": {
+    "Clip": {
+      "title": "Clip",
+      "description": "Trecho curado de filme ou série com representatividade LGBTQIAPN+.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "productionType": { "type": "string", "enum": ["filme", "serie"] },
+        "seasonEpisode": { "type": "string", "maxLength": 40 },
+        "videoUrl": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "videoSource": { "type": "string", "enum": ["gdrive", "youtube", "vimeo", "external"] },
+        "driveFileId": { "type": "string", "maxLength": 128 },
+        "posterUrl": { "type": "string", "maxLength": 600 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "characters": { "type": "string", "maxLength": 300 },
+        "categoryIds": { "type": "array", "description": "Max 10 category slug IDs" },
+        "representation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "year": { "type": "string", "maxLength": 10 },
+        "duration": { "type": "string", "maxLength": 20 },
+        "curatorNote": { "type": "string", "maxLength": 400 },
+        "embeddable": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "productionType",
+        "videoUrl",
+        "videoSource",
+        "description",
+        "categoryIds",
+        "representation",
+        "embeddable",
+        "isFeatured",
+        "isDemo",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Recommendation": {
+      "title": "Recommendation",
+      "description": "Recomendação editorial de filme ou série.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "productionType": { "type": "string", "enum": ["filme", "serie"] },
+        "year": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "posterUrl": { "type": "string", "maxLength": 600 },
+        "synopsis": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "representation": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "curatorReview": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "rating": { "type": "string", "maxLength": 30 },
+        "categoryIds": { "type": "array", "description": "Max 10 category slug IDs" },
+        "externalUrl": { "type": "string", "maxLength": 600 },
+        "isFeatured": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "productionType",
+        "year",
+        "synopsis",
+        "representation",
+        "curatorReview",
+        "categoryIds",
+        "isFeatured",
+        "isDemo",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Categoria temática de organização do acervo.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-z0-9-]+$" },
+        "description": { "type": "string", "maxLength": 280 },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "order", "createdAt", "updatedAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Configurações globais de destaque e links oficiais.",
+      "type": "object",
+      "properties": {
+        "heroClipId": { "type": "string", "maxLength": 128 },
+        "heroTagline": { "type": "string", "maxLength": 240 },
+        "heroDescription": { "type": "string", "maxLength": 400 },
+        "whatsappUrl": { "type": "string", "maxLength": 300 },
+        "instagramUrl": { "type": "string", "maxLength": 300 },
+        "xUrl": { "type": "string", "maxLength": 300 },
+        "tiktokUrl": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Registro interno de UIDs autorizados como administradores.",
+      "type": "object",
+      "properties": {
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["active"]
+    }
+  },
+  "firestore": {
+    "/clips/{clipId}": {
+      "schema": { "$ref": "#/entities/Clip" },
+      "description": "Catálogo público de trechos; escrita restrita ao administrador."
+    },
+    "/recommendations/{recId}": {
+      "schema": { "$ref": "#/entities/Recommendation" },
+      "description": "Recomendações da curadoria; escrita restrita ao administrador."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Categorias editoriais; escrita restrita ao administrador."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Destaques e canais oficiais; leitura pública, escrita administrativa."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Controle de administradores; leitura restrita ao próprio usuário/admin, escrita apenas via console."
+    }
+  }
+}

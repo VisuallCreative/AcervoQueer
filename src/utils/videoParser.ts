@@ -1,0 +1,279 @@
+export type VideoSource = 'gdrive' | 'youtube' | 'vimeo' | 'external';
+
+export interface ParsedVideoLink {
+  originalUrl: string;
+  normalizedUrl: string;
+  source: VideoSource;
+  driveFileId: string | null;
+  embedUrl: string | null;
+  embeddable: boolean;
+  isFolder?: boolean;
+  isValid: boolean;
+  errorCode: 'EMPTY' | 'INVALID_URL' | 'UNSUPPORTED_PROTOCOL' | 'GDRIVE_FOLDER' | 'GDRIVE_MISSING_ID' | null;
+  errorMessage: string | null;
+}
+
+const GDRIVE_ID_REGEX = /^[a-zA-Z0-9_-]{10,128}$/;
+
+/**
+ * Extracts a Google Drive file ID from common shareable URL formats:
+ * - https://drive.google.com/file/d/<ID>/view?usp=sharing
+ * - https://drive.google.com/file/d/<ID>/preview
+ * - https://drive.google.com/open?id=<ID>
+ * - https://drive.google.com/uc?id=<ID>&export=download
+ * - https://docs.google.com/file/d/<ID>/edit
+ */
+export function extractGoogleDriveFileId(rawUrl: string): {
+  id: string | null;
+  isFolder: boolean;
+} {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return { id: null, isFolder: false };
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { id: null, isFolder: false };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (!host.endsWith('drive.google.com') && !host.endsWith('docs.google.com')) {
+    return { id: null, isFolder: false };
+  }
+
+  const folderMatch = parsed.pathname.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+  if (folderMatch && GDRIVE_ID_REGEX.test(folderMatch[1])) {
+    return { id: folderMatch[1], isFolder: true };
+  }
+  if (parsed.pathname.includes('/drive/folders/') || parsed.pathname.includes('/folders/')) {
+    return { id: null, isFolder: true };
+  }
+
+  const filePathMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (filePathMatch && GDRIVE_ID_REGEX.test(filePathMatch[1])) {
+    return { id: filePathMatch[1], isFolder: false };
+  }
+
+  const queryId = parsed.searchParams.get('id');
+  if (queryId && GDRIVE_ID_REGEX.test(queryId)) {
+    return { id: queryId, isFolder: false };
+  }
+
+  return { id: null, isFolder: false };
+}
+
+export function extractYouTubeVideoId(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.slice(1).split('/')[0];
+      return /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : null;
+    }
+    if (host === 'youtube.com' || host === 'm.youtube.com') {
+      const v = parsed.searchParams.get('v');
+      if (v && /^[a-zA-Z0-9_-]{6,20}$/.test(v)) return v;
+      const embedMatch = parsed.pathname.match(/^\/(embed|shorts)\/([a-zA-Z0-9_-]{6,20})/);
+      if (embedMatch) return embedMatch[2];
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function extractVimeoVideoId(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    if (host === 'vimeo.com') {
+      const match = parsed.pathname.match(/^\/(\d{5,15})/);
+      if (match) return match[1];
+    }
+    if (host === 'player.vimeo.com') {
+      const match = parsed.pathname.match(/^\/video\/(\d{5,15})/);
+      if (match) return match[1];
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function parseVideoLink(rawUrl: string): ParsedVideoLink {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return {
+      originalUrl: rawUrl,
+      normalizedUrl: '',
+      source: 'external',
+      driveFileId: null,
+      embedUrl: null,
+      embeddable: false,
+      isValid: false,
+      errorCode: 'EMPTY',
+      errorMessage: 'Informe o link compartilhável do Google Drive ou de outro serviço de vídeo.',
+    };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return {
+      originalUrl: rawUrl,
+      normalizedUrl: trimmed,
+      source: 'external',
+      driveFileId: null,
+      embedUrl: null,
+      embeddable: false,
+      isValid: false,
+      errorCode: 'INVALID_URL',
+      errorMessage: 'Este link não parece ser uma URL válida. Verifique se começa com https://',
+    };
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return {
+      originalUrl: rawUrl,
+      normalizedUrl: trimmed,
+      source: 'external',
+      driveFileId: null,
+      embedUrl: null,
+      embeddable: false,
+      isValid: false,
+      errorCode: 'UNSUPPORTED_PROTOCOL',
+      errorMessage: 'Apenas links https:// ou http:// são aceitos.',
+    };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+
+  if (host.endsWith('drive.google.com') || host.endsWith('docs.google.com')) {
+    const { id, isFolder } = extractGoogleDriveFileId(trimmed);
+    if (isFolder) {
+      if (!id) {
+        return {
+          originalUrl: rawUrl,
+          normalizedUrl: parsed.toString(),
+          source: 'gdrive',
+          driveFileId: null,
+          embedUrl: null,
+          embeddable: false,
+          isFolder: true,
+          isValid: false,
+          errorCode: 'GDRIVE_FOLDER',
+          errorMessage: 'Não foi possível identificar o ID desta pasta do Google Drive.',
+        };
+      }
+      return {
+        originalUrl: rawUrl,
+        normalizedUrl: `https://drive.google.com/drive/folders/${id}`,
+        source: 'gdrive',
+        driveFileId: id,
+        embedUrl: `https://drive.google.com/embeddedfolderview?id=${id}#list`,
+        embeddable: true,
+        isFolder: true,
+        isValid: true,
+        errorCode: null,
+        errorMessage: null,
+      };
+    }
+    if (!id) {
+      return {
+        originalUrl: rawUrl,
+        normalizedUrl: parsed.toString(),
+        source: 'gdrive',
+        driveFileId: null,
+        embedUrl: null,
+        embeddable: false,
+        isValid: false,
+        errorCode: 'GDRIVE_MISSING_ID',
+        errorMessage: 'Não foi possível identificar o ID do arquivo neste link do Google Drive.',
+      };
+    }
+    return {
+      originalUrl: rawUrl,
+      normalizedUrl: `https://drive.google.com/file/d/${id}/view`,
+      source: 'gdrive',
+      driveFileId: id,
+      embedUrl: `https://drive.google.com/file/d/${id}/preview`,
+      embeddable: true,
+      isValid: true,
+      errorCode: null,
+      errorMessage: null,
+    };
+  }
+
+  const ytId = extractYouTubeVideoId(trimmed);
+  if (ytId) {
+    return {
+      originalUrl: rawUrl,
+      normalizedUrl: `https://www.youtube.com/watch?v=${ytId}`,
+      source: 'youtube',
+      driveFileId: null,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${ytId}`,
+      embeddable: true,
+      isValid: true,
+      errorCode: null,
+      errorMessage: null,
+    };
+  }
+
+  const vimeoId = extractVimeoVideoId(trimmed);
+  if (vimeoId) {
+    return {
+      originalUrl: rawUrl,
+      normalizedUrl: `https://vimeo.com/${vimeoId}`,
+      source: 'vimeo',
+      driveFileId: null,
+      embedUrl: `https://player.vimeo.com/video/${vimeoId}`,
+      embeddable: true,
+      isValid: true,
+      errorCode: null,
+      errorMessage: null,
+    };
+  }
+
+  return {
+    originalUrl: rawUrl,
+    normalizedUrl: parsed.toString(),
+    source: 'external',
+    driveFileId: null,
+    embedUrl: null,
+    embeddable: false,
+    isValid: true,
+    errorCode: null,
+    errorMessage: null,
+  };
+}
+
+export function slugifyCategory(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+}
+
+export function buildDriveCheckMessage(status: string): string {
+  switch (status) {
+    case 'accessible':
+      return 'Arquivo acessível para visualização e pronto para incorporação no player.';
+    case 'permission_required':
+      return 'Este vídeo no Google Drive está restrito. Altere o compartilhamento para "Qualquer pessoa com o link pode visualizar".';
+    case 'not_found':
+      return 'Arquivo não encontrado no Google Drive. Verifique se o link está completo ou se foi removido.';
+    case 'quota_exceeded':
+      return 'O Google Drive atingiu temporariamente o limite de reprodução ou tráfego deste arquivo. Tente novamente mais tarde.';
+    case 'unsupported_format':
+      return 'O arquivo parece não ser um vídeo compatível com o player incorporado (prefira MP4 H.264).';
+    case 'invalid_link':
+      return 'Não foi possível validar este link do Google Drive. Confira o formato da URL.';
+    default:
+      return 'Não foi possível confirmar automaticamente a permissão do arquivo agora. Teste a reprodução no player abaixo.';
+  }
+}
