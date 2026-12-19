@@ -71,7 +71,7 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
     if (parsed.isFolder && parsed.driveFileId) {
       setFolderLoading(true);
       setCheckingDrive(false);
-      fetchDriveFolderItems(parsed.driveFileId)
+      fetchDriveFolderItems(parsed.driveFileId, { bypassCache: reloadKey > 0 })
         .then((result) => {
           if (cancelled) return;
           setFolderData(result);
