@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { LogIn, LogOut, Menu, ShieldCheck, User as UserIcon, X } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
+import { formatAuthErrorMessage } from '../utils/authErrors';
 
 const NAV_LINKS = [
   { to: '/', label: 'Início' },
@@ -42,8 +43,9 @@ export function Navbar() {
       await signInWithGoogle();
       setAuthModalOpen(false);
       setMobileOpen(false);
-    } catch {
-      setAuthError('Não foi possível entrar agora. Tente novamente.');
+    } catch (err) {
+      const host = typeof window !== 'undefined' ? window.location.hostname : undefined;
+      setAuthError(formatAuthErrorMessage(err, host));
     } finally {
       setSigningIn(false);
     }

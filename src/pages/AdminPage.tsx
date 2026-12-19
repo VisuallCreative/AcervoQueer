@@ -6,6 +6,7 @@ import { AdminClipsTab } from '../components/admin/AdminClipsTab';
 import { AdminRecsTab } from '../components/admin/AdminRecsTab';
 import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
 import { useCatalog } from '../context/CatalogContext';
+import { formatAuthErrorMessage } from '../utils/authErrors';
 
 type AdminTab = 'clips' | 'recs' | 'categories' | 'settings';
 
@@ -16,6 +17,7 @@ export function AdminPage() {
   const { authReady, user, isAdmin, signInWithGoogle, signOutUser } = useCatalog();
   const [activeTab, setActiveTab] = useState<AdminTab>('clips');
   const [authError, setAuthError] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
     if (editClipId) {
@@ -30,10 +32,14 @@ export function AdminPage() {
 
   const handleLogin = async () => {
     setAuthError(null);
+    setSigningIn(true);
     try {
       await signInWithGoogle();
-    } catch {
-      setAuthError('Não foi possível concluir o login com Google. Tente novamente.');
+    } catch (err) {
+      const host = typeof window !== 'undefined' ? window.location.hostname : undefined;
+      setAuthError(formatAuthErrorMessage(err, host));
+    } finally {
+      setSigningIn(false);
     }
   };
 
@@ -66,10 +72,11 @@ export function AdminPage() {
 
           <button
             type="button"
+            disabled={signingIn}
             onClick={handleLogin}
-            className="mt-7 w-full h-12 px-6 text-sm font-semibold text-[#050811] bg-[#f4f7fb] rounded-xl shadow-[0_12px_28px_-10px_rgba(56,189,248,0.5)] hover:bg-white transition-all"
+            className="mt-7 w-full h-12 px-6 text-sm font-semibold text-[#050811] bg-[#f4f7fb] rounded-xl shadow-[0_12px_28px_-10px_rgba(56,189,248,0.5)] hover:bg-white disabled:opacity-60 transition-all"
           >
-            Entrar com Google
+            {signingIn ? 'Entrando...' : 'Entrar com Google'}
           </button>
         </div>
       </div>

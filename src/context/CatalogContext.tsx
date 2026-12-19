@@ -1,5 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  User,
+} from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { DEFAULT_CATEGORIES, DEFAULT_SITE_SETTINGS } from '../data/demoData';
 import {
@@ -20,6 +27,7 @@ import {
   saveUserWatchProgress,
 } from '../services/catalogService';
 import { CategoryItem, ClipItem, RecommendationItem, SiteSettings } from '../types';
+import { shouldFallbackToRedirect } from '../utils/authErrors';
 import {
   addWatchEntry,
   clearWatchHistory as clearLocalWatchHistory,
@@ -111,6 +119,12 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   }, [refreshCatalog]);
 
   useEffect(() => {
+    getRedirectResult(auth).catch((err) => {
+      console.error('Google redirect sign-in error:', err);
+    });
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       if (!nextUser) {
@@ -196,7 +210,17 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   const signInWithGoogle = useCallback(async () => {
-    await signInWithPopup(auth, googleProvider);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
+      if (shouldFallbackToRedirect(err, isInIframe)) {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
+      console.error('Google sign-in error:', err);
+      throw err;
+    }
   }, []);
 
   const signOutUser = useCallback(async () => {
