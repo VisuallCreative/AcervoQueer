@@ -101,3 +101,24 @@ export interface DriveCheckResult {
   contentType: string | null;
   message: string;
 }
+
+export interface DriveFolderEntry {
+  id: string;
+  name: string;
+  displayName: string;
+  isVideo: boolean;
+  isFolder: boolean;
+  mimeHint: string;
+  embedUrl: string;
+  viewUrl: string;
+  folderName?: string;
+}
+
+export interface DriveFolderItemsResult {
+  status: 'ok' | 'empty' | 'permission_required' | 'not_found' | 'unknown';
+  folderId: string;
+  folderTitle: string | null;
+  videos: DriveFolderEntry[];
+  subfolders: DriveFolderEntry[];
+  message: string;
+}

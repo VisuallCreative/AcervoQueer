@@ -22,6 +22,7 @@ import {
   CategoryItem,
   ClipItem,
   DriveCheckResult,
+  DriveFolderItemsResult,
   ProductionType,
   RecommendationItem,
   SeriesEpisodeItem,
@@ -559,6 +560,34 @@ export async function checkDriveLinkPermission(url: string): Promise<DriveCheckR
   }
 
   return (await response.json()) as DriveCheckResult;
+}
+
+export async function fetchDriveFolderItems(folderId: string): Promise<DriveFolderItemsResult> {
+  try {
+    const response = await fetch(
+      `/api/drive/folder-items?folderId=${encodeURIComponent(folderId)}`
+    );
+    if (!response.ok) {
+      return {
+        status: 'unknown',
+        folderId,
+        folderTitle: null,
+        videos: [],
+        subfolders: [],
+        message: 'Não foi possível carregar os arquivos desta pasta agora.',
+      };
+    }
+    return (await response.json()) as DriveFolderItemsResult;
+  } catch {
+    return {
+      status: 'unknown',
+      folderId,
+      folderTitle: null,
+      videos: [],
+      subfolders: [],
+      message: 'Não foi possível carregar os arquivos desta pasta agora.',
+    };
+  }
 }
 
 export async function fetchUserWatchHistory(uid: string): Promise<WatchHistoryEntry[]> {

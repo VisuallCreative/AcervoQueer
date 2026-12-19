@@ -5,6 +5,10 @@ import {
   parseVideoLink,
   slugifyCategory,
   buildDriveCheckMessage,
+  decodeHtmlEntities,
+  isVideoFileName,
+  formatDriveEntryLabel,
+  parseGoogleDriveFolderHtml,
 } from './videoParser';
 
 test('extractGoogleDriveFileId handles standard /file/d/<ID>/view share URL', () => {
@@ -82,4 +86,71 @@ test('buildDriveCheckMessage returns helpful Portuguese guidance', () => {
   assert.match(buildDriveCheckMessage('permission_required'), /Qualquer pessoa com o link/);
   assert.match(buildDriveCheckMessage('quota_exceeded'), /limite/);
   assert.match(buildDriveCheckMessage('not_found'), /não encontrado/);
+});
+
+test('decodeHtmlEntities, isVideoFileName, and formatDriveEntryLabel work cleanly', () => {
+  assert.equal(decodeHtmlEntities('God&#39;s.Own.Country &amp; More'), "God's.Own.Country & More");
+  assert.equal(isVideoFileName('My.Own.Private.Idaho.1991.mp4'), true);
+  assert.equal(isVideoFileName('Episodio.01.MKV'), true);
+  assert.equal(isVideoFileName('legenda.srt'), false);
+  assert.equal(formatDriveEntryLabel('My.Own.Private.Idaho.1991.mp4'), 'My Own Private Idaho 1991');
+});
+
+test('parseGoogleDriveFolderHtml extracts video files, ignores non-videos, and sorts naturally', () => {
+  const sampleHtml = `
+    <!DOCTYPE html><html><head><title>Legendado</title></head><body>
+    <div class="flip-entries">
+      <div class="flip-entry" id="entry-1-FJKDJB5o3TdhJ58mL4DWfzjmXXm5Do-" tabindex="0" role="link">
+        <div class="flip-entry-info">
+          <a href="https://drive.google.com/file/d/1-FJKDJB5o3TdhJ58mL4DWfzjmXXm5Do-/view?usp=drive_web" target="_blank">
+            <div class="flip-entry-list-icon"><img src="https://drive-thirdparty.googleusercontent.com/16/type/video/mp4" alt=""/></div>
+            <div class="flip-entry-title">God&#39;s.Own.Country.2017.mp4</div>
+          </a>
+        </div>
+      </div>
+      <div class="flip-entry" id="entry-1Ep10abcdefghijkl" tabindex="0" role="link">
+        <div class="flip-entry-info">
+          <a href="https://drive.google.com/file/d/1Ep10abcdefghijkl/view" target="_blank">
+            <div class="flip-entry-list-icon"><img src="https://drive-thirdparty.googleusercontent.com/16/type/video/mp4" alt=""/></div>
+            <div class="flip-entry-title">Serie_Ep_10.mp4</div>
+          </a>
+        </div>
+      </div>
+      <div class="flip-entry" id="entry-1Ep02abcdefghijkl" tabindex="0" role="link">
+        <div class="flip-entry-info">
+          <a href="https://drive.google.com/file/d/1Ep02abcdefghijkl/view" target="_blank">
+            <div class="flip-entry-list-icon"><img src="https://drive-thirdparty.googleusercontent.com/16/type/video/mp4" alt=""/></div>
+            <div class="flip-entry-title">Serie_Ep_2.mp4</div>
+          </a>
+        </div>
+      </div>
+      <div class="flip-entry" id="entry-1SubFileabcdefgh" tabindex="0" role="link">
+        <div class="flip-entry-info">
+          <a href="https://drive.google.com/file/d/1SubFileabcdefgh/view" target="_blank">
+            <div class="flip-entry-list-icon"><img src="https://drive-thirdparty.googleusercontent.com/16/type/text/plain" alt=""/></div>
+            <div class="flip-entry-title">leia-me.txt</div>
+          </a>
+        </div>
+      </div>
+      <div class="flip-entry" id="entry-1SubFolder123456" tabindex="0" role="link">
+        <div class="flip-entry-info">
+          <a href="https://drive.google.com/drive/folders/1SubFolder123456" target="_blank">
+            <div class="flip-entry-list-icon"><img src="https://drive-thirdparty.googleusercontent.com/16/type/application/vnd.google-apps.folder" alt=""/></div>
+            <div class="flip-entry-title">Extras</div>
+          </a>
+        </div>
+      </div>
+    </div></body></html>
+  `;
+
+  const parsed = parseGoogleDriveFolderHtml(sampleHtml);
+  assert.equal(parsed.folderTitle, 'Legendado');
+  assert.equal(parsed.entries.length, 5);
+  assert.equal(parsed.videos.length, 3);
+  assert.equal(parsed.subfolders.length, 1);
+  assert.equal(parsed.videos[0].name, "God's.Own.Country.2017.mp4");
+  assert.equal(parsed.videos[0].embedUrl, 'https://drive.google.com/file/d/1-FJKDJB5o3TdhJ58mL4DWfzjmXXm5Do-/preview');
+  assert.equal(parsed.videos[1].name, 'Serie_Ep_2.mp4');
+  assert.equal(parsed.videos[2].name, 'Serie_Ep_10.mp4');
+  assert.equal(parsed.subfolders[0].name, 'Extras');
 });

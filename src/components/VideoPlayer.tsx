@@ -7,13 +7,14 @@ import {
   List,
   Maximize2,
   Minimize2,
+  Play,
   RefreshCw,
   ShieldAlert,
   Subtitles,
   Volume2,
 } from 'lucide-react';
-import { checkDriveLinkPermission } from '../services/catalogService';
-import { ClipItem, DriveCheckResult } from '../types';
+import { checkDriveLinkPermission, fetchDriveFolderItems } from '../services/catalogService';
+import { ClipItem, DriveCheckResult, DriveFolderItemsResult } from '../types';
 import { AudioVariant, getClipAudioOptions } from '../utils/audioOptions';
 import { parseVideoLink } from '../utils/videoParser';
 
@@ -28,7 +29,12 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [driveStatus, setDriveStatus] = useState<DriveCheckResult | null>(null);
   const [checkingDrive, setCheckingDrive] = useState(false);
+
   const [folderView, setFolderView] = useState<'list' | 'grid'>('list');
+  const [folderLoading, setFolderLoading] = useState(false);
+  const [folderData, setFolderData] = useState<DriveFolderItemsResult | null>(null);
+  const [activeFolderVideoId, setActiveFolderVideoId] = useState<string | null>(null);
+  const [showRawFolder, setShowRawFolder] = useState(false);
 
   const audioOptions = useMemo(() => getClipAudioOptions(clip), [clip]);
   const [selectedAudio, setSelectedAudio] = useState<AudioVariant | null>(
@@ -50,12 +56,55 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
   useEffect(() => {
     setIframeLoaded(false);
     setDriveStatus(null);
+    setFolderData(null);
+    setActiveFolderVideoId(null);
+    setShowRawFolder(false);
 
     if (!parsed.isValid || parsed.source !== 'gdrive') {
+      setFolderLoading(false);
+      setCheckingDrive(false);
       return;
     }
 
     let cancelled = false;
+
+    if (parsed.isFolder && parsed.driveFileId) {
+      setFolderLoading(true);
+      setCheckingDrive(false);
+      fetchDriveFolderItems(parsed.driveFileId)
+        .then((result) => {
+          if (cancelled) return;
+          setFolderData(result);
+          if (result.videos.length > 0) {
+            setActiveFolderVideoId(result.videos[0].id);
+          }
+          if (result.status === 'permission_required' || result.status === 'not_found') {
+            setDriveStatus({
+              status: result.status,
+              fileId: parsed.driveFileId,
+              embedUrl: parsed.embedUrl,
+              contentType: null,
+              message: result.message,
+            });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setFolderData(null);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setFolderLoading(false);
+          }
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setFolderLoading(false);
     setCheckingDrive(true);
     checkDriveLinkPermission(activeUrl)
       .then((result) => {
@@ -77,7 +126,7 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
     return () => {
       cancelled = true;
     };
-  }, [activeUrl, parsed.isValid, parsed.source, reloadKey]);
+  }, [activeUrl, parsed.isValid, parsed.source, parsed.isFolder, parsed.driveFileId, parsed.embedUrl, reloadKey]);
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -190,7 +239,27 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
     );
   }
 
-  if (parsed.isFolder && parsed.driveFileId) {
+  const folderVideos = folderData?.videos ?? [];
+  const activeFolderVideo =
+    parsed.isFolder && folderVideos.length > 0
+      ? folderVideos.find((v) => v.id === activeFolderVideoId) ?? folderVideos[0]
+      : null;
+
+  if (parsed.isFolder && parsed.driveFileId && folderLoading) {
+    return (
+      <div className="space-y-3">
+        {audioSwitcher}
+        <div className="glass-panel rounded-3xl overflow-hidden bg-black/90">
+          <div className="aspect-video w-full flex flex-col items-center justify-center bg-[#081226] text-sm text-[#9db0cb]">
+            <div className="w-7 h-7 rounded-full border-2 border-white/15 border-t-[#60a5fa] animate-spin mb-3" />
+            <span>Buscando arquivo de vídeo na pasta...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (parsed.isFolder && parsed.driveFileId && (!activeFolderVideo || showRawFolder)) {
     const folderEmbedUrl = `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(
       parsed.driveFileId
     )}#${folderView}`;
@@ -217,11 +286,24 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
             <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#f4f7fb] min-w-0">
               <Folder className="w-4 h-4 text-[#38bdf8] shrink-0" aria-hidden="true" />
               <span className="truncate">
-                Pasta da temporada{activeOption ? ` · ${activeOption.label}` : ''}
+                Pasta no Drive{activeOption ? ` · ${activeOption.label}` : ''}
               </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {activeFolderVideo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIframeLoaded(false);
+                    setShowRawFolder(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-[#3b82f6] text-white hover:bg-[#2563eb] transition-colors whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                  Voltar ao player
+                </button>
+              )}
               <div className="inline-flex items-center p-0.5 rounded-lg bg-[#061024]/70 border border-sky-200/15">
                 <button
                   type="button"
@@ -262,9 +344,7 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
             {!iframeLoaded && (
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#081226] z-10 text-sm text-[#9db0cb]">
                 <div className="w-7 h-7 rounded-full border-2 border-white/15 border-t-[#60a5fa] animate-spin mb-3" />
-                <span>
-                  {checkingDrive ? 'Verificando permissão da pasta...' : 'Carregando episódios da pasta...'}
-                </span>
+                <span>Carregando pasta...</span>
               </div>
             )}
             <iframe
@@ -279,7 +359,7 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
         </div>
 
         <p className="text-xs text-[#7e92b0] leading-relaxed px-1">
-          Clique em qualquer episódio dentro da pasta acima para assistir ou{' '}
+          Clique em qualquer vídeo dentro da pasta acima para assistir ou{' '}
           <a
             href={parsed.normalizedUrl}
             target="_blank"
@@ -293,6 +373,9 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
       </div>
     );
   }
+
+  const effectiveEmbedUrl = activeFolderVideo ? activeFolderVideo.embedUrl : parsed.embedUrl;
+  const effectiveViewUrl = activeFolderVideo ? activeFolderVideo.viewUrl : parsed.normalizedUrl;
 
   return (
     <div className="space-y-3">
@@ -326,9 +409,9 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
           )}
 
           <iframe
-            key={`${clip.id}-${activeOption?.id ?? 'default'}-${reloadKey}`}
-            src={parsed.embedUrl}
-            title={`Player de vídeo: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}`}
+            key={`${clip.id}-${activeOption?.id ?? 'default'}-${activeFolderVideo?.id ?? 'direct'}-${reloadKey}`}
+            src={effectiveEmbedUrl}
+            title={`Player de vídeo: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}${activeFolderVideo ? ` — ${activeFolderVideo.displayName}` : ''}`}
             allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
             sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
             onLoad={() => setIframeLoaded(true)}
@@ -336,15 +419,32 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
           />
         </div>
 
-        <div className="bg-white/[0.03] border-t border-white/10 px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#9db0cb]">
-          <span className="truncate">
+        <div className="bg-white/[0.03] border-t border-white/10 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#9db0cb]">
+          <span className="truncate min-w-0">
             {activeOption ? `${activeOption.label} · ` : ''}
-            {parsed.source === 'gdrive'
-              ? 'Player incorporado via Google Drive · Use os controles internos para play, pausa e volume'
-              : `Player incorporado (${parsed.source})`}
+            {activeFolderVideo
+              ? folderVideos.length > 1
+                ? activeFolderVideo.displayName
+                : 'Player incorporado via Google Drive'
+              : parsed.source === 'gdrive'
+                ? 'Player incorporado via Google Drive · Use os controles internos para play, pausa e volume'
+                : `Player incorporado (${parsed.source})`}
           </span>
 
-          <div className="flex items-center gap-4 shrink-0">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 shrink-0">
+            {activeFolderVideo && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIframeLoaded(false);
+                  setShowRawFolder(true);
+                }}
+                className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap"
+              >
+                <Folder className="w-3.5 h-3.5" aria-hidden="true" />
+                Ver pasta
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -375,13 +475,65 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
             </button>
           </div>
         </div>
+
+        {activeFolderVideo && folderVideos.length > 1 && (
+          <div className="bg-[#061024]/70 border-t border-white/10 p-4 sm:p-5 space-y-3">
+            <p className="text-xs font-medium text-[#cbd9ec]">
+              Vídeos encontrados na pasta ({folderVideos.length})
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {folderVideos.map((video, index) => {
+                const isSelected = activeFolderVideo.id === video.id;
+                return (
+                  <button
+                    key={video.id}
+                    type="button"
+                    onClick={() => {
+                      if (!isSelected) {
+                        setIframeLoaded(false);
+                        setActiveFolderVideoId(video.id);
+                      }
+                    }}
+                    className={`text-left rounded-xl p-2.5 flex items-center gap-2.5 border transition-all min-w-0 overflow-hidden ${
+                      isSelected
+                        ? 'bg-[#3b82f6]/20 border-[#38bdf8]/55 shadow-[0_8px_24px_-12px_rgba(56,189,248,0.45)]'
+                        : 'bg-white/[0.03] border-white/10 hover:bg-white/[0.07] hover:border-sky-200/25'
+                    }`}
+                  >
+                    <span
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-[11px] font-mono tabular-nums ${
+                        isSelected ? 'bg-[#3b82f6] text-white' : 'bg-white/[0.06] text-[#7dd3fc]'
+                      }`}
+                    >
+                      {isSelected ? (
+                        <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                      ) : (
+                        String(index + 1).padStart(2, '0')
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      {video.folderName && (
+                        <span className="block text-[10px] text-[#7dd3fc] truncate">
+                          {video.folderName}
+                        </span>
+                      )}
+                      <span className="block text-xs font-medium text-[#f4f7fb] truncate">
+                        {video.displayName}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {parsed.source === 'gdrive' && (
         <p className="text-xs text-[#7e92b0] leading-relaxed px-1">
           Caso o vídeo não inicie por limite temporário de tráfego ou restrição de rede, aguarde alguns minutos ou{' '}
           <a
-            href={parsed.normalizedUrl}
+            href={effectiveViewUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="text-[#cddbed] underline underline-offset-4 hover:text-white"

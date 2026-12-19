@@ -3,6 +3,7 @@
 
 @theme {
   --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-display: "Playfair Display", "Cormorant Garamond", Georgia, serif;
   --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 

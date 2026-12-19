@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Play } from 'lucide-react';
-import { HERO_BANNER_IMAGE } from '../data/demoData';
 import { ClipItem } from '../types';
 import { shuffleItems } from '../utils/watchHistory';
 
@@ -48,34 +47,20 @@ export function HeroCarousel({ clips }: HeroCarouselProps) {
   if (slides.length === 0) {
     return (
       <section
-        aria-label="Destaque principal"
-        className="max-w-7xl mx-auto mt-5 relative rounded-[2rem] overflow-hidden border border-sky-200/[0.16] shadow-[0_32px_90px_-28px_rgba(2,6,23,0.94),0_14px_48px_-20px_rgba(37,99,235,0.38)] h-[300px] sm:h-[400px] lg:h-[460px] flex items-end"
+        aria-label="Acervo Queer"
+        className="max-w-7xl mx-auto mt-5 relative rounded-[2rem] overflow-hidden border border-sky-200/[0.16] shadow-[0_32px_90px_-28px_rgba(2,6,23,0.94),0_14px_48px_-20px_rgba(37,99,235,0.38)] h-[240px] sm:h-[310px] lg:h-[360px] flex items-center justify-center bg-gradient-to-br from-[#07142e] via-[#050a18] to-[#0a1d42]"
       >
-        <img
-          src={HERO_BANNER_IMAGE}
-          alt="Auditório de cinema com raio de luz colorido em arco-íris"
-          className="absolute inset-0 w-full h-full object-cover object-center"
-        />
         <div
-          className="absolute inset-0 bg-gradient-to-t from-[#050811]/85 via-[#071636]/15 to-transparent"
+          className="absolute inset-0 bg-[radial-gradient(ellipse_62%_58%_at_50%_50%,rgba(56,189,248,0.18),transparent_72%)]"
           aria-hidden="true"
         />
         <div
           className="absolute top-0 left-9 right-9 h-[2px] spectrum-rule opacity-90 rounded-full z-10"
           aria-hidden="true"
         />
-        <div className="relative z-10 w-full p-6 sm:p-9 flex flex-wrap items-end justify-between gap-4">
-          <p className="font-serif text-3xl sm:text-5xl font-medium text-[#f4f7fb] tracking-tight drop-shadow-lg">
-            <span className="text-[#38bdf8] mr-2" aria-hidden="true">𖤐</span>
-            Acervo Queer
-          </p>
-          <Link
-            to="/catalogo"
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#050811] bg-[#f4f7fb] rounded-xl shadow-[0_10px_28px_-10px_rgba(56,189,248,0.6)] hover:bg-white transition-all whitespace-nowrap"
-          >
-            Explorar catálogo
-          </Link>
-        </div>
+        <h1 className="relative z-10 px-6 text-center font-display font-extrabold uppercase tracking-[0.08em] text-4xl sm:text-6xl lg:text-7xl leading-none bg-gradient-to-b from-white via-[#eef6ff] to-[#93c5fd] bg-clip-text text-transparent drop-shadow-[0_10px_30px_rgba(56,189,248,0.28)] select-none">
+          ACERVO QUEER
+        </h1>
       </section>
     );
   }
@@ -114,11 +99,15 @@ export function HeroCarousel({ clips }: HeroCarouselProps) {
                 className="w-full h-full object-cover object-center"
               />
             ) : (
-              <img
-                src={HERO_BANNER_IMAGE}
-                alt={clip.title}
-                className="w-full h-full object-cover object-center"
-              />
+              <div
+                className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#07142e] via-[#050a18] to-[#0a1d42] relative"
+                aria-hidden="true"
+              >
+                <div className="absolute inset-0 bg-[radial-gradient(ellipse_62%_58%_at_50%_46%,rgba(56,189,248,0.18),transparent_72%)]" />
+                <span className="relative z-10 px-6 text-center font-display font-extrabold uppercase tracking-[0.08em] text-4xl sm:text-6xl lg:text-7xl leading-none bg-gradient-to-b from-white via-[#eef6ff] to-[#93c5fd] bg-clip-text text-transparent opacity-90 select-none">
+                  ACERVO QUEER
+                </span>
+              </div>
             )}
             <div
               className="absolute inset-0 bg-gradient-to-t from-[#050811]/95 via-[#071636]/35 to-transparent"

@@ -277,3 +277,110 @@ export function buildDriveCheckMessage(status: string): string {
       return 'Não foi possível confirmar automaticamente a permissão do arquivo agora. Teste a reprodução no player abaixo.';
   }
 }
+
+export interface ParsedDriveFolderEntry {
+  id: string;
+  name: string;
+  displayName: string;
+  isVideo: boolean;
+  isFolder: boolean;
+  mimeHint: string;
+  embedUrl: string;
+  viewUrl: string;
+}
+
+const VIDEO_EXT_REGEX = /\.(mp4|mkv|webm|mov|m4v|avi|ogv|mpeg|mpg|ts|wmv)$/i;
+
+export function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = parseInt(dec, 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+export function isVideoFileName(name: string): boolean {
+  return VIDEO_EXT_REGEX.test(name.trim());
+}
+
+export function formatDriveEntryLabel(name: string): string {
+  const withoutExt = name.trim().replace(VIDEO_EXT_REGEX, '');
+  const spaced = withoutExt.replace(/[._]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  return spaced || name.trim();
+}
+
+export function parseGoogleDriveFolderHtml(html: string): {
+  folderTitle: string | null;
+  entries: ParsedDriveFolderEntry[];
+  videos: ParsedDriveFolderEntry[];
+  subfolders: ParsedDriveFolderEntry[];
+} {
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const folderTitle = titleMatch ? decodeHtmlEntities(titleMatch[1]).trim() || null : null;
+
+  const entries: ParsedDriveFolderEntry[] = [];
+  const seenIds = new Set<string>();
+
+  const chunks = html.split(/class=["']flip-entry["']/i).slice(1);
+  for (const chunk of chunks) {
+    const idAttrMatch = chunk.match(/\bid=["']entry-([a-zA-Z0-9_-]{10,128})["']/i);
+    const hrefMatch = chunk.match(/<a[^>]+href=["']([^"']+)["']/i);
+    const href = hrefMatch ? decodeHtmlEntities(hrefMatch[1]) : '';
+
+    let id = idAttrMatch ? idAttrMatch[1] : '';
+    const isFolder = /\/folders\//i.test(href);
+
+    if (!id && href) {
+      const extracted = extractGoogleDriveFileId(href);
+      if (extracted.id) {
+        id = extracted.id;
+      }
+    }
+
+    if (!id || !GDRIVE_ID_REGEX.test(id) || seenIds.has(id)) {
+      continue;
+    }
+    seenIds.add(id);
+
+    const nameMatch = chunk.match(/class=["']flip-entry-title["'][^>]*>([\s\S]*?)<\/div>/i);
+    const rawName = nameMatch ? decodeHtmlEntities(nameMatch[1].replace(/<[^>]+>/g, '')).trim() : id;
+
+    const mimeMatch = chunk.match(/flip-entry-list-icon[\s\S]*?\/type\/([a-zA-Z0-9.+-]+\/[a-zA-Z0-9.+-]+)/i);
+    const mimeHint = mimeMatch ? mimeMatch[1].toLowerCase() : '';
+
+    const isVideo =
+      !isFolder && (mimeHint.startsWith('video/') || isVideoFileName(rawName));
+
+    entries.push({
+      id,
+      name: rawName,
+      displayName: isFolder ? rawName : formatDriveEntryLabel(rawName),
+      isVideo,
+      isFolder,
+      mimeHint,
+      embedUrl: isFolder
+        ? `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(id)}#list`
+        : `https://drive.google.com/file/d/${encodeURIComponent(id)}/preview`,
+      viewUrl: isFolder
+        ? `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`
+        : `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`,
+    });
+  }
+
+  const naturalSort = (a: ParsedDriveFolderEntry, b: ParsedDriveFolderEntry) =>
+    a.name.localeCompare(b.name, 'pt-BR', { numeric: true, sensitivity: 'base' });
+
+  const videos = entries.filter((e) => e.isVideo).sort(naturalSort);
+  const subfolders = entries.filter((e) => e.isFolder).sort(naturalSort);
+
+  return { folderTitle, entries, videos, subfolders };
+}
