@@ -149,59 +149,56 @@ function mapCategoryDoc(id: string, data: Record<string, unknown>): CategoryItem
   };
 }
 
-export async function fetchAllCatalogData(): Promise<{
-  clips: ClipItem[];
-  recommendations: RecommendationItem[];
-  categories: CategoryItem[];
-  settings: SiteSettings;
-  hasRealClips: boolean;
-  hasRealRecommendations: boolean;
-  hasRealCategories: boolean;
-}> {
-  let clips: ClipItem[] = [];
-  let recommendations: RecommendationItem[] = [];
-  let categories: CategoryItem[] = [];
-  let settings: SiteSettings = { ...DEFAULT_SITE_SETTINGS };
-
+export async function fetchClips(): Promise<ClipItem[]> {
   try {
     const clipSnap = await getDocs(
       query(collection(db, 'clips'), limit(120))
     ).catch((error) => {
       handleFirestoreError(error, OperationType.LIST, 'clips');
     });
-    clips = clipSnap.docs
+    return clipSnap.docs
       .map((d) => mapClipDoc(d.id, d.data() as Record<string, unknown>))
       .sort((a, b) => b.createdAtMs - a.createdAtMs);
   } catch (err) {
-    console.warn('Could not load clips from Firestore, falling back to demo preview:', err);
+    console.warn('Could not load clips from Firestore:', err);
+    return [];
   }
+}
 
+export async function fetchRecommendations(): Promise<RecommendationItem[]> {
   try {
     const recSnap = await getDocs(
       query(collection(db, 'recommendations'), limit(80))
     ).catch((error) => {
       handleFirestoreError(error, OperationType.LIST, 'recommendations');
     });
-    recommendations = recSnap.docs
+    return recSnap.docs
       .map((d) => mapRecDoc(d.id, d.data() as Record<string, unknown>))
       .sort((a, b) => b.createdAtMs - a.createdAtMs);
   } catch (err) {
     console.warn('Could not load recommendations from Firestore:', err);
+    return [];
   }
+}
 
+export async function fetchCategories(): Promise<CategoryItem[]> {
   try {
     const catSnap = await getDocs(
       query(collection(db, 'categories'), limit(40))
     ).catch((error) => {
       handleFirestoreError(error, OperationType.LIST, 'categories');
     });
-    categories = catSnap.docs
+    return catSnap.docs
       .map((d) => mapCategoryDoc(d.id, d.data() as Record<string, unknown>))
       .sort((a, b) => a.order - b.order);
   } catch (err) {
     console.warn('Could not load categories from Firestore:', err);
+    return [];
   }
+}
 
+export async function fetchSiteSettings(): Promise<SiteSettings> {
+  let settings: SiteSettings = { ...DEFAULT_SITE_SETTINGS };
   try {
     const settingsSnap = await getDoc(doc(db, 'settings', 'site')).catch((error) => {
       handleFirestoreError(error, OperationType.GET, 'settings/site');
@@ -221,6 +218,24 @@ export async function fetchAllCatalogData(): Promise<{
   } catch (err) {
     console.warn('Could not load site settings from Firestore:', err);
   }
+  return settings;
+}
+
+export async function fetchAllCatalogData(): Promise<{
+  clips: ClipItem[];
+  recommendations: RecommendationItem[];
+  categories: CategoryItem[];
+  settings: SiteSettings;
+  hasRealClips: boolean;
+  hasRealRecommendations: boolean;
+  hasRealCategories: boolean;
+}> {
+  const [clips, recommendations, categories, settings] = await Promise.all([
+    fetchClips(),
+    fetchRecommendations(),
+    fetchCategories(),
+    fetchSiteSettings(),
+  ]);
 
   return {
     clips,

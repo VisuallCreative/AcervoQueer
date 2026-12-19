@@ -12,7 +12,10 @@ import {
 import {
   clearUserWatchHistory,
   deleteUserWatchProgress,
-  fetchAllCatalogData,
+  fetchCategories,
+  fetchClips,
+  fetchRecommendations,
+  fetchSiteSettings,
   fetchUserWatchHistory,
   saveUserWatchProgress,
 } from '../services/catalogService';
@@ -71,23 +74,39 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   const refreshCatalog = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const recPromise = fetchRecommendations();
+    const settingsPromise = fetchSiteSettings();
+
     try {
-      const data = await fetchAllCatalogData();
-      setClips(data.clips.filter((c) => !c.isDemo));
-      setRecommendations(data.recommendations.filter((r) => !r.isDemo));
-      setCategories(data.hasRealCategories ? data.categories : DEFAULT_CATEGORIES);
-      setIsUsingDefaultCategories(!data.hasRealCategories);
-      setSettings(data.settings);
+      const [loadedClips, loadedCategories] = await Promise.all([
+        fetchClips(),
+        fetchCategories(),
+      ]);
+      setClips(loadedClips.filter((c) => !c.isDemo));
+      const hasRealCategories = loadedCategories.length > 0;
+      setCategories(hasRealCategories ? loadedCategories : DEFAULT_CATEGORIES);
+      setIsUsingDefaultCategories(!hasRealCategories);
     } catch (err) {
       console.error('Failed to refresh catalog:', err);
       setError('Não foi possível carregar o acervo no momento.');
     } finally {
       setLoading(false);
     }
+
+    Promise.all([recPromise, settingsPromise])
+      .then(([loadedRecs, loadedSettings]) => {
+        setRecommendations(loadedRecs.filter((r) => !r.isDemo));
+        setSettings(loadedSettings);
+      })
+      .catch(() => {
+        // Non-blocking secondary catalog metadata
+      });
   }, []);
 
   useEffect(() => {
-    testConnection();
+    if (import.meta.env.DEV) {
+      testConnection();
+    }
     refreshCatalog();
   }, [refreshCatalog]);
 

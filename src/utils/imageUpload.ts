@@ -22,8 +22,8 @@ export async function compressGalleryImageToDataUrl(file: File): Promise<string>
       element.src = objectUrl;
     });
 
-    const maxWidth = 720;
-    const maxHeight = 1080;
+    const maxWidth = 480;
+    const maxHeight = 720;
     let width = img.naturalWidth || img.width;
     let height = img.naturalHeight || img.height;
 
@@ -43,10 +43,10 @@ export async function compressGalleryImageToDataUrl(file: File): Promise<string>
     ctx.drawImage(img, 0, 0, width, height);
 
     const attempts: Array<{ mime: string; quality: number }> = [
-      { mime: 'image/webp', quality: 0.8 },
-      { mime: 'image/jpeg', quality: 0.78 },
-      { mime: 'image/jpeg', quality: 0.62 },
-      { mime: 'image/jpeg', quality: 0.45 },
+      { mime: 'image/webp', quality: 0.72 },
+      { mime: 'image/webp', quality: 0.58 },
+      { mime: 'image/jpeg', quality: 0.7 },
+      { mime: 'image/jpeg', quality: 0.52 },
     ];
 
     for (const attempt of attempts) {

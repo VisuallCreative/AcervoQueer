@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Film } from 'lucide-react';
+import { resolvePosterSrc } from '../utils/posterCache';
 
 interface PosterImageProps {
   src?: string;
@@ -8,6 +9,7 @@ interface PosterImageProps {
   className?: string;
   aspectClass?: string;
   compact?: boolean;
+  priority?: boolean;
 }
 
 export function PosterImage({
@@ -17,10 +19,12 @@ export function PosterImage({
   className = '',
   aspectClass = 'aspect-[3/4]',
   compact = false,
+  priority = false,
 }: PosterImageProps) {
   const [failed, setFailed] = useState(false);
+  const resolvedSrc = useMemo(() => resolvePosterSrc(src), [src]);
 
-  if (!src || failed) {
+  if (!resolvedSrc || failed) {
     return (
       <div
         className={`${aspectClass} ${className} w-full relative overflow-hidden bg-gradient-to-br from-[#0c1e42] via-[#0a1224] to-[#11254d] flex flex-col items-center justify-center ${compact ? 'p-2' : 'p-4'} text-center`}
@@ -39,8 +43,10 @@ export function PosterImage({
   return (
     <div className={`${aspectClass} ${className} w-full relative overflow-hidden bg-[#0a1224]`}>
       <img
-        src={src}
+        src={resolvedSrc}
         alt={alt}
+        loading={priority ? 'eager' : 'lazy'}
+        decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         className="w-full h-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.03]"

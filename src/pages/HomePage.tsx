@@ -231,7 +231,10 @@ export function HomePage() {
       {/* Linhas horizontais por categoria (apenas categorias com pelo menos 1 título) */}
       {!loading &&
         categoryRows.map(({ category, items }) => (
-          <section key={category.id} className="max-w-7xl mx-auto pt-12 sm:pt-14">
+          <section
+            key={category.id}
+            className="max-w-7xl mx-auto pt-12 sm:pt-14 [content-visibility:auto] [contain-intrinsic-size:0_340px]"
+          >
             <div className="flex items-center justify-between gap-4 pb-4">
               <h2 className="font-serif text-2xl sm:text-3xl font-medium text-[#f4f7fb]">
                 {category.name}

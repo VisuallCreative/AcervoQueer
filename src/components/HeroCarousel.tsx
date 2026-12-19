@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Play } from 'lucide-react';
 import { ClipItem } from '../types';
+import { resolvePosterSrc } from '../utils/posterCache';
 import { shuffleItems } from '../utils/watchHistory';
 
 interface HeroCarouselProps {
@@ -79,7 +80,10 @@ export function HeroCarousel({ clips }: HeroCarouselProps) {
 
       {slides.map((clip, index) => {
         const active = index === activeIndex;
+        const isNext = slides.length > 1 && index === (activeIndex + 1) % slides.length;
+        const shouldRenderPoster = active || isNext;
         const typeLabel = clip.productionType === 'serie' ? 'Série' : 'Filme';
+        const resolvedPoster = shouldRenderPoster ? resolvePosterSrc(clip.posterUrl) : undefined;
         return (
           <div
             key={clip.id}
@@ -88,10 +92,12 @@ export function HeroCarousel({ clips }: HeroCarouselProps) {
               active ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none z-0'
             }`}
           >
-            {clip.posterUrl && !failedImages[clip.id] ? (
+            {resolvedPoster && !failedImages[clip.id] ? (
               <img
-                src={clip.posterUrl}
+                src={resolvedPoster}
                 alt={clip.title}
+                decoding="async"
+                fetchPriority={active ? 'high' : 'low'}
                 referrerPolicy="no-referrer"
                 onError={() =>
                   setFailedImages((prev) => ({ ...prev, [clip.id]: true }))
@@ -118,7 +124,7 @@ export function HeroCarousel({ clips }: HeroCarouselProps) {
               aria-hidden="true"
             />
 
-            <div className="absolute bottom-0 left-0 right-0 p-6 sm:p-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="absolute bottom-0 left-0 right-0 p-6 pb-11 sm:p-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div className="min-w-0">
                 <p className="text-xs font-medium text-[#7dd3fc] mb-1">
                   {typeLabel}
@@ -163,7 +169,7 @@ export function HeroCarousel({ clips }: HeroCarouselProps) {
           </button>
 
           <div
-            className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5"
+            className="absolute bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5"
             role="tablist"
             aria-label="Selecionar destaque"
           >
