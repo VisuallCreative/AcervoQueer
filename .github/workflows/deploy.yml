@@ -35,9 +35,10 @@ jobs:
       - name: Compilar projeto
         run: npm run build
 
-      - name: Preservar domínio
+      - name: Preservar domínio e rotas SPA
         run: |
           if [ -f CNAME ]; then cp CNAME dist/CNAME; fi
+          if [ -f dist/index.html ]; then cp dist/index.html dist/404.html; fi
           touch dist/.nojekyll
 
       - name: Enviar arquivos
