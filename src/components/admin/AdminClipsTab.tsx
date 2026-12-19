@@ -456,6 +456,7 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
           {form.productionType === 'serie' && (
             <SeriesEpisodesEditor
               episodes={form.episodes || []}
+              hasTopLevelLink={Boolean(subUrl.trim() || dubUrl.trim())}
               onChange={(nextEpisodes) => setForm((prev) => ({ ...prev, episodes: nextEpisodes }))}
             />
           )}

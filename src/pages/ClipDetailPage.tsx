@@ -13,6 +13,7 @@ import {
   getContentWarningTitle,
   hasContentWarning,
 } from '../utils/contentWarning';
+import { buildSeasonSelectorItems } from '../utils/seriesSeasons';
 import { parseVideoLink } from '../utils/videoParser';
 import {
   formatTimestamp,
@@ -45,7 +46,7 @@ export function ClipDetailPage() {
   const [activeEpisodeId, setActiveEpisodeId] = useState<string | null>(null);
   const [activeSeason, setActiveSeason] = useState<string>('');
 
-  const episodesList = useMemo(() => clip?.episodes ?? [], [clip?.episodes]);
+  const episodesList = useMemo(() => buildSeasonSelectorItems(clip), [clip]);
   const seasonNames = useMemo(() => {
     const names = Array.from(
       new Set(episodesList.map((ep) => ep.season.trim() || 'Episódios'))
