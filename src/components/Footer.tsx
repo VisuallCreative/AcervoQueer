@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
+import { triggerCookieBannerOpen } from '../utils/cookieConsent';
 
 export function Footer() {
   const { settings } = useCatalog();
@@ -119,9 +120,26 @@ export function Footer() {
             </div>
           </div>
 
-          <div className="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#7e92b0]">
-            <p>© {new Date().getFullYear()} Acervo Queer. Curadoria independente.</p>
-            <p>Todos os direitos das obras pertencem aos seus respectivos criadores.</p>
+          <div className="mt-10 pt-6 border-t border-white/10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs text-[#7e92b0]">
+            <div className="space-y-1">
+              <p>© {new Date().getFullYear()} Acervo Queer. Curadoria independente.</p>
+              <p>Todos os direitos das obras pertencem aos seus respectivos criadores.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[#9db0cb]">
+              <Link to="/privacidade" className="hover:text-white transition-colors">
+                Política de Privacidade
+              </Link>
+              <Link to="/cookies" className="hover:text-white transition-colors">
+                Política de Cookies
+              </Link>
+              <button
+                type="button"
+                onClick={triggerCookieBannerOpen}
+                className="hover:text-white transition-colors underline decoration-white/20 underline-offset-4"
+              >
+                Preferências de cookies
+              </button>
+            </div>
           </div>
         </div>
       </div>

@@ -5,6 +5,7 @@
 
 import { useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { CookieBanner } from './components/CookieBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
@@ -13,7 +14,9 @@ import { AdminPage } from './pages/AdminPage';
 import { CatalogPage } from './pages/CatalogPage';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { ClipDetailPage } from './pages/ClipDetailPage';
+import { CookiesPolicyPage } from './pages/CookiesPolicyPage';
 import { HomePage } from './pages/HomePage';
+import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
 import { RecommendationsPage } from './pages/RecommendationsPage';
 
 function ScrollToTop() {
@@ -39,11 +42,14 @@ export default function App() {
                 <Route path="/trecho/:id" element={<ClipDetailPage />} />
                 <Route path="/recomendacoes" element={<RecommendationsPage />} />
                 <Route path="/categorias" element={<CategoriesPage />} />
+                <Route path="/privacidade" element={<PrivacyPolicyPage />} />
+                <Route path="/cookies" element={<CookiesPolicyPage />} />
                 <Route path="/admin" element={<AdminPage />} />
                 <Route path="*" element={<HomePage />} />
               </Routes>
             </main>
             <Footer />
+            <CookieBanner />
           </div>
         </BrowserRouter>
       </CatalogProvider>
