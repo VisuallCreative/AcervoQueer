@@ -11,9 +11,9 @@ import { doc, getDoc } from 'firebase/firestore';
 import { DEFAULT_CATEGORIES, DEFAULT_SITE_SETTINGS } from '../data/demoData';
 import {
   auth,
-  BOOTSTRAPPED_ADMIN_EMAIL,
   db,
   googleProvider,
+  isBootstrappedAdminEmail,
   testConnection,
 } from '../lib/firebase';
 import {
@@ -136,7 +136,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
 
       // Check admin status
       let adminStatus = false;
-      if (nextUser.emailVerified && nextUser.email === BOOTSTRAPPED_ADMIN_EMAIL) {
+      if (nextUser.emailVerified && isBootstrappedAdminEmail(nextUser.email)) {
         adminStatus = true;
       } else {
         try {

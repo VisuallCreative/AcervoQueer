@@ -38,6 +38,16 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'kawanyuri35@gmail.com';
+export const BOOTSTRAPPED_ADMIN_EMAILS = [
+  'kawanyuri35@gmail.com',
+  'claralocio@gmail.com',
+] as const;
+
+export function isBootstrappedAdminEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return (BOOTSTRAPPED_ADMIN_EMAILS as readonly string[]).includes(normalized);
+}
 
 export enum OperationType {
   CREATE = 'create',
