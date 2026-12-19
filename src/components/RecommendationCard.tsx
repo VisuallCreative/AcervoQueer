@@ -1,5 +1,6 @@
-import { ArrowUpRight } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight } from 'lucide-react';
 import { RecommendationItem } from '../types';
+import { getContentWarningBadge, hasContentWarning } from '../utils/contentWarning';
 import { PosterImage } from './PosterImage';
 
 interface RecommendationCardProps {
@@ -8,6 +9,8 @@ interface RecommendationCardProps {
 
 export function RecommendationCard({ recommendation }: RecommendationCardProps) {
   const typeLabel = recommendation.productionType === 'serie' ? 'Série' : 'Filme';
+  const showWarning = hasContentWarning(recommendation.contentWarning);
+  const warningBadge = getContentWarningBadge(recommendation.contentWarning);
 
   return (
     <article className="group glass-card rounded-2xl overflow-hidden flex flex-col h-full p-3.5">
@@ -17,7 +20,14 @@ export function RecommendationCard({ recommendation }: RecommendationCardProps) 
           alt={`Pôster de ${recommendation.title}`}
           title={recommendation.title}
           aspectClass="aspect-[3/4]"
+          blurred={showWarning}
         />
+        {warningBadge && (
+          <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0a1020]/75 border border-rose-300/35 text-[10px] font-semibold text-rose-100">
+            <AlertTriangle className="w-3 h-3 text-rose-300 shrink-0" aria-hidden="true" />
+            {warningBadge}
+          </span>
+        )}
       </div>
 
       <div className="pt-4 px-1.5 pb-1.5 flex flex-col flex-1 min-w-0">

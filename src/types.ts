@@ -1,3 +1,4 @@
+import { ContentWarningType } from './utils/contentWarning';
 import { VideoSource } from './utils/videoParser';
 
 export type ProductionType = 'filme' | 'serie';
@@ -33,6 +34,8 @@ export interface ClipItem {
   embeddable: boolean;
   isFeatured: boolean;
   isDemo: boolean;
+  contentWarning?: ContentWarningType;
+  contentWarningNote?: string;
   authorId: string;
   createdAtMs: number;
   updatedAtMs: number;
@@ -52,6 +55,8 @@ export interface RecommendationItem {
   externalUrl: string;
   isFeatured: boolean;
   isDemo: boolean;
+  contentWarning?: ContentWarningType;
+  contentWarningNote?: string;
   authorId: string;
   createdAtMs: number;
   updatedAtMs: number;

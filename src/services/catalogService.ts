@@ -33,6 +33,11 @@ import {
   SeriesEpisodeItem,
   SiteSettings,
 } from '../types';
+import {
+  ContentWarningType,
+  hasContentWarning,
+  normalizeContentWarning,
+} from '../utils/contentWarning';
 import { isValidPosterDataUrl, MAX_POSTER_DATA_URL_LENGTH } from '../utils/imageUpload';
 import { parseVideoLink, slugifyCategory } from '../utils/videoParser';
 import { MAX_WATCH_HISTORY, WatchHistoryEntry } from '../utils/watchHistory';
@@ -113,6 +118,8 @@ function mapClipDoc(id: string, data: Record<string, unknown>): ClipItem {
     embeddable: Boolean(data.embeddable),
     isFeatured: Boolean(data.isFeatured),
     isDemo: Boolean(data.isDemo),
+    contentWarning: normalizeContentWarning(data.contentWarning),
+    contentWarningNote: typeof data.contentWarningNote === 'string' ? data.contentWarningNote : '',
     authorId: String(data.authorId || ''),
     createdAtMs: toMs(data.createdAt),
     updatedAtMs: toMs(data.updatedAt),
@@ -136,6 +143,8 @@ function mapRecDoc(id: string, data: Record<string, unknown>): RecommendationIte
     externalUrl: String(data.externalUrl || ''),
     isFeatured: Boolean(data.isFeatured),
     isDemo: Boolean(data.isDemo),
+    contentWarning: normalizeContentWarning(data.contentWarning),
+    contentWarningNote: typeof data.contentWarningNote === 'string' ? data.contentWarningNote : '',
     authorId: String(data.authorId || ''),
     createdAtMs: toMs(data.createdAt),
     updatedAtMs: toMs(data.updatedAt),
@@ -271,6 +280,8 @@ export interface ClipInput {
   curatorNote: string;
   isFeatured: boolean;
   isDemo: boolean;
+  contentWarning?: ContentWarningType;
+  contentWarningNote?: string;
 }
 
 function normalizeOptionalVideoUrl(raw: string | undefined): string {
@@ -338,6 +349,12 @@ export async function createClip(input: ClipInput, authorId: string): Promise<st
     embeddable: Boolean(parsed.embeddable),
     isFeatured: Boolean(input.isFeatured),
     isDemo: Boolean(input.isDemo),
+    ...(hasContentWarning(input.contentWarning) || (input.contentWarningNote || '').trim()
+      ? {
+          contentWarning: normalizeContentWarning(input.contentWarning),
+          contentWarningNote: clampString(input.contentWarningNote, 160),
+        }
+      : {}),
     authorId: clampString(authorId, 128),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -357,6 +374,8 @@ export async function updateClip(clipId: string, input: ClipInput): Promise<void
   const episodes = sanitizeEpisodes(input.episodes);
   const primaryRaw = pickPrimaryClipUrl(subUrl, dubUrl, episodes, input.videoUrl);
   const parsed = parseVideoLink(primaryRaw);
+  const normalizedWarning = normalizeContentWarning(input.contentWarning);
+  const cleanWarningNote = clampString(input.contentWarningNote, 160);
   const payload = {
     title: clampString(input.title, 160),
     productionType: input.productionType === 'serie' ? 'serie' : 'filme',
@@ -378,6 +397,15 @@ export async function updateClip(clipId: string, input: ClipInput): Promise<void
     embeddable: Boolean(parsed.embeddable),
     isFeatured: Boolean(input.isFeatured),
     isDemo: Boolean(input.isDemo),
+    ...(hasContentWarning(normalizedWarning) || cleanWarningNote
+      ? {
+          contentWarning: normalizedWarning,
+          contentWarningNote: cleanWarningNote,
+        }
+      : {
+          contentWarning: 'none' as const,
+          contentWarningNote: '',
+        }),
     updatedAt: serverTimestamp(),
   };
 
@@ -409,6 +437,8 @@ export interface RecommendationInput {
   externalUrl: string;
   isFeatured: boolean;
   isDemo: boolean;
+  contentWarning?: ContentWarningType;
+  contentWarningNote?: string;
 }
 
 export async function createRecommendation(
@@ -429,6 +459,12 @@ export async function createRecommendation(
     externalUrl: clampString(input.externalUrl, 600),
     isFeatured: Boolean(input.isFeatured),
     isDemo: Boolean(input.isDemo),
+    ...(hasContentWarning(input.contentWarning) || (input.contentWarningNote || '').trim()
+      ? {
+          contentWarning: normalizeContentWarning(input.contentWarning),
+          contentWarningNote: clampString(input.contentWarningNote, 160),
+        }
+      : {}),
     authorId: clampString(authorId, 128),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -446,6 +482,8 @@ export async function updateRecommendation(
   recId: string,
   input: RecommendationInput
 ): Promise<void> {
+  const normalizedWarning = normalizeContentWarning(input.contentWarning);
+  const cleanWarningNote = clampString(input.contentWarningNote, 160);
   const payload = {
     title: clampString(input.title, 160),
     productionType: input.productionType === 'serie' ? 'serie' : 'filme',
@@ -459,6 +497,15 @@ export async function updateRecommendation(
     externalUrl: clampString(input.externalUrl, 600),
     isFeatured: Boolean(input.isFeatured),
     isDemo: Boolean(input.isDemo),
+    ...(hasContentWarning(normalizedWarning) || cleanWarningNote
+      ? {
+          contentWarning: normalizedWarning,
+          contentWarningNote: cleanWarningNote,
+        }
+      : {
+          contentWarning: 'none' as const,
+          contentWarningNote: '',
+        }),
     updatedAt: serverTimestamp(),
   };
 

@@ -8,6 +8,12 @@ import {
   updateRecommendation,
 } from '../../services/catalogService';
 import { ProductionType, RecommendationItem } from '../../types';
+import {
+  CONTENT_WARNING_OPTIONS,
+  ContentWarningType,
+  getContentWarningBadge,
+  hasContentWarning,
+} from '../../utils/contentWarning';
 import { PosterUploadField } from './PosterUploadField';
 
 const EMPTY_REC: RecommendationInput = {
@@ -23,6 +29,8 @@ const EMPTY_REC: RecommendationInput = {
   externalUrl: '',
   isFeatured: true,
   isDemo: false,
+  contentWarning: 'none',
+  contentWarningNote: '',
 };
 
 export function AdminRecsTab() {
@@ -58,6 +66,8 @@ export function AdminRecsTab() {
       externalUrl: rec.externalUrl,
       isFeatured: rec.isFeatured,
       isDemo: rec.isDemo,
+      contentWarning: rec.contentWarning || 'none',
+      contentWarningNote: rec.contentWarningNote || '',
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -300,6 +310,49 @@ export function AdminRecsTab() {
           </div>
         </div>
 
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-white/10">
+          <div>
+            <label htmlFor="rec-warning" className="block text-xs font-medium text-[#c5d4e8] mb-1.5">
+              Aviso de conteúdo (aplica blur leve no pôster)
+            </label>
+            <select
+              id="rec-warning"
+              value={form.contentWarning || 'none'}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  contentWarning: e.target.value as ContentWarningType,
+                  contentWarningNote:
+                    e.target.value === 'none' ? '' : form.contentWarningNote || '',
+                })
+              }
+              className="w-full h-10 px-3 glass-input rounded-xl text-sm text-[#f0f5fc]"
+            >
+              {CONTENT_WARNING_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {hasContentWarning(form.contentWarning) && (
+            <div>
+              <label htmlFor="rec-warning-note" className="block text-xs font-medium text-[#c5d4e8] mb-1.5">
+                Detalhe do aviso (opcional)
+              </label>
+              <input
+                id="rec-warning-note"
+                type="text"
+                maxLength={160}
+                value={form.contentWarningNote || ''}
+                onChange={(e) => setForm({ ...form, contentWarningNote: e.target.value })}
+                placeholder="Ex.: Temas sensíveis ou cenas fortes"
+                className="w-full h-10 px-3.5 glass-input rounded-xl text-sm text-[#f0f5fc]"
+              />
+            </div>
+          )}
+        </div>
+
         <button
           type="submit"
           disabled={saving}
@@ -329,6 +382,9 @@ export function AdminRecsTab() {
                 <p className="text-xs text-[#9db0cb] mt-0.5 break-words sm:truncate">
                   {rec.productionType === 'serie' ? 'Série' : 'Filme'} · {rec.year} · {rec.representation}
                   {rec.rating ? ` · ${rec.rating}` : ''}
+                  {getContentWarningBadge(rec.contentWarning)
+                    ? ` · ${getContentWarningBadge(rec.contentWarning)}`
+                    : ''}
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">

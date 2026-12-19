@@ -10,6 +10,7 @@ interface PosterImageProps {
   aspectClass?: string;
   compact?: boolean;
   priority?: boolean;
+  blurred?: boolean;
 }
 
 export function PosterImage({
@@ -20,6 +21,7 @@ export function PosterImage({
   aspectClass = 'aspect-[3/4]',
   compact = false,
   priority = false,
+  blurred = false,
 }: PosterImageProps) {
   const [failed, setFailed] = useState(false);
   const resolvedSrc = useMemo(() => resolvePosterSrc(src), [src]);
@@ -49,7 +51,11 @@ export function PosterImage({
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className="w-full h-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.03]"
+        className={`w-full h-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          blurred
+            ? 'blur-[5px] scale-[1.06] brightness-95 group-hover:scale-[1.09]'
+            : 'group-hover:scale-[1.03]'
+        }`}
       />
     </div>
   );

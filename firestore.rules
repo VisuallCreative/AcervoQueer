@@ -33,6 +33,12 @@ service cloud.firestore {
       return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
     }
 
+    function isValidContentWarning(data) {
+      return (!('contentWarning' in data) ||
+          data.contentWarning in ['none', 'plus18', 'strong_scenes', 'both']) &&
+        isValidOptionalString(data, 'contentWarningNote', 160);
+    }
+
     function isValidPosterUrl(data) {
       return !('posterUrl' in data) ||
         (data.posterUrl is string && (
@@ -80,7 +86,8 @@ service cloud.firestore {
           'videoUrlSubtitled', 'videoUrlDubbed', 'episodes',
           'driveFileId', 'posterUrl', 'description', 'characters', 'categoryIds',
           'representation', 'year', 'duration', 'curatorNote', 'embeddable',
-          'isFeatured', 'isDemo', 'authorId', 'createdAt', 'updatedAt'
+          'isFeatured', 'isDemo', 'contentWarning', 'contentWarningNote',
+          'authorId', 'createdAt', 'updatedAt'
         ]) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
         data.productionType in ['filme', 'serie'] &&
@@ -102,6 +109,7 @@ service cloud.firestore {
         data.embeddable is bool &&
         data.isFeatured is bool &&
         data.isDemo is bool &&
+        isValidContentWarning(data) &&
         data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -116,8 +124,8 @@ service cloud.firestore {
         data.keys().hasOnly([
           'title', 'productionType', 'year', 'posterUrl', 'synopsis',
           'representation', 'curatorReview', 'rating', 'categoryIds',
-          'externalUrl', 'isFeatured', 'isDemo', 'authorId',
-          'createdAt', 'updatedAt'
+          'externalUrl', 'isFeatured', 'isDemo', 'contentWarning',
+          'contentWarningNote', 'authorId', 'createdAt', 'updatedAt'
         ]) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
         data.productionType in ['filme', 'serie'] &&
@@ -131,6 +139,7 @@ service cloud.firestore {
         isValidOptionalString(data, 'externalUrl', 600) &&
         data.isFeatured is bool &&
         data.isDemo is bool &&
+        isValidContentWarning(data) &&
         data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -181,7 +190,7 @@ service cloud.firestore {
           'videoUrlSubtitled', 'videoUrlDubbed', 'episodes',
           'driveFileId', 'posterUrl', 'description', 'characters', 'categoryIds',
           'representation', 'year', 'duration', 'curatorNote', 'embeddable',
-          'isFeatured', 'isDemo', 'updatedAt'
+          'isFeatured', 'isDemo', 'contentWarning', 'contentWarningNote', 'updatedAt'
         ]);
       allow delete: if isSignedIn() && isValidId(clipId) && isAdmin();
     }
@@ -202,7 +211,8 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'productionType', 'year', 'posterUrl', 'synopsis',
           'representation', 'curatorReview', 'rating', 'categoryIds',
-          'externalUrl', 'isFeatured', 'isDemo', 'updatedAt'
+          'externalUrl', 'isFeatured', 'isDemo', 'contentWarning',
+          'contentWarningNote', 'updatedAt'
         ]);
       allow delete: if isSignedIn() && isValidId(recId) && isAdmin();
     }

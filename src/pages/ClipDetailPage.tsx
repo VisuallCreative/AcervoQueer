@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, BookmarkCheck, Clock, Film, Folder, Pencil, Play, RotateCcw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BookmarkCheck, Clock, Film, Folder, Pencil, Play, RotateCcw } from 'lucide-react';
 import { ClipCard } from '../components/ClipCard';
 import { RecommendationCard } from '../components/RecommendationCard';
 import { ShareLinkButton } from '../components/ShareLinkButton';
@@ -8,6 +8,11 @@ import { VideoPlayer } from '../components/VideoPlayer';
 import { useCatalog } from '../context/CatalogContext';
 import { formatAudioSummary } from '../utils/audioOptions';
 import { getRelatedClips, getSimilarRecommendations } from '../utils/catalogFilters';
+import {
+  getContentWarningDescription,
+  getContentWarningTitle,
+  hasContentWarning,
+} from '../utils/contentWarning';
 import { parseVideoLink } from '../utils/videoParser';
 import {
   formatTimestamp,
@@ -255,6 +260,25 @@ export function ClipDetailPage() {
           {clip.title}
         </h1>
       </header>
+
+      {/* Aviso de conteúdo */}
+      {hasContentWarning(clip.contentWarning) && (
+        <div
+          role="note"
+          aria-label="Aviso de conteúdo"
+          className="mb-5 rounded-2xl border border-rose-300/30 bg-rose-950/25 px-4 py-3 sm:px-5 sm:py-3.5 flex items-start gap-3"
+        >
+          <AlertTriangle className="w-5 h-5 text-rose-300 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-rose-100 leading-snug">
+              {getContentWarningTitle(clip.contentWarning)}
+            </p>
+            <p className="text-xs text-rose-200/85 mt-0.5 leading-relaxed break-words">
+              {getContentWarningDescription(clip.contentWarning, clip.contentWarningNote)}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Player */}
       <section id="player-section" aria-label="Reprodutor de vídeo">

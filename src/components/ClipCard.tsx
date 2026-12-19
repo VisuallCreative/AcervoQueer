@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Play, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Play, X } from 'lucide-react';
 import { ClipItem } from '../types';
 import { formatAudioSummary } from '../utils/audioOptions';
+import {
+  getContentWarningBadge,
+  getContentWarningDescription,
+  hasContentWarning,
+} from '../utils/contentWarning';
 import { PosterImage } from './PosterImage';
 import { ShareLinkButton } from './ShareLinkButton';
 
@@ -42,6 +47,8 @@ function computePopoverPosition(rect: DOMRect): AnchorPos {
 
 export function ClipCard({ clip }: ClipCardProps) {
   const typeLabel = clip.productionType === 'serie' ? 'Série' : 'Filme';
+  const showWarning = hasContentWarning(clip.contentWarning);
+  const warningBadge = getContentWarningBadge(clip.contentWarning);
   const cardRef = useRef<HTMLButtonElement>(null);
   const openTimerRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
@@ -167,11 +174,18 @@ export function ClipCard({ clip }: ClipCardProps) {
           title={clip.title}
           aspectClass="w-full h-full"
           compact
+          blurred={showWarning}
         />
         <div
           className="absolute inset-0 bg-gradient-to-t from-[#07142c] via-[#07142c]/35 to-transparent"
           aria-hidden="true"
         />
+        {warningBadge && (
+          <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0a1020]/80 backdrop-blur-md border border-rose-300/35 text-[10px] font-semibold tracking-wide text-rose-100">
+            <AlertTriangle className="w-3 h-3 text-rose-300 shrink-0" aria-hidden="true" />
+            {warningBadge}
+          </span>
+        )}
         {isModal && (
           <button
             type="button"
@@ -200,6 +214,13 @@ export function ClipCard({ clip }: ClipCardProps) {
         {clip.representation && (
           <p className="text-[11px] font-medium text-[#cbd9ec] truncate">
             {clip.representation}
+          </p>
+        )}
+
+        {showWarning && (
+          <p className="text-[11px] text-rose-200/95 bg-rose-500/10 border border-rose-300/20 rounded-lg px-2.5 py-1.5 leading-snug flex items-start gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 text-rose-300 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{getContentWarningDescription(clip.contentWarning, clip.contentWarningNote)}</span>
           </p>
         )}
 
@@ -248,11 +269,18 @@ export function ClipCard({ clip }: ClipCardProps) {
             alt={`Pôster de ${clip.title}`}
             title={clip.title}
             aspectClass="aspect-[2/3]"
+            blurred={showWarning}
           />
           <div
             className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent opacity-75 group-hover:opacity-95 transition-opacity"
             aria-hidden="true"
           />
+          {warningBadge && (
+            <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#0a1020]/75 border border-rose-300/35 text-[10px] font-semibold leading-tight text-rose-100 max-w-[calc(100%-1rem)]">
+              <AlertTriangle className="w-2.5 h-2.5 text-rose-300 shrink-0" aria-hidden="true" />
+              <span className="truncate">{warningBadge}</span>
+            </span>
+          )}
           <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-1.5 text-[11px] text-white/95 min-w-0">
             <span className="inline-flex items-center gap-1 font-medium px-2 py-0.5 rounded-md bg-black/55 backdrop-blur-md border border-white/15 shrink-0">
               <Play className="w-2.5 h-2.5 fill-current text-[#38bdf8]" aria-hidden="true" />

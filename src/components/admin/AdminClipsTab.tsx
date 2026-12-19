@@ -18,6 +18,12 @@ import {
 } from '../../services/catalogService';
 import { ClipItem, DriveCheckResult, ProductionType } from '../../types';
 import { resolvePrimaryVideoUrl } from '../../utils/audioOptions';
+import {
+  CONTENT_WARNING_OPTIONS,
+  ContentWarningType,
+  getContentWarningBadge,
+  hasContentWarning,
+} from '../../utils/contentWarning';
 import { parseVideoLink } from '../../utils/videoParser';
 import { PosterUploadField } from './PosterUploadField';
 import { SeriesEpisodesEditor } from './SeriesEpisodesEditor';
@@ -40,6 +46,8 @@ const EMPTY_FORM: ClipInput = {
   curatorNote: '',
   isFeatured: false,
   isDemo: false,
+  contentWarning: 'none',
+  contentWarningNote: '',
 };
 
 interface AdminClipsTabProps {
@@ -118,6 +126,8 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
       curatorNote: clip.curatorNote,
       isFeatured: clip.isFeatured,
       isDemo: clip.isDemo,
+      contentWarning: clip.contentWarning || 'none',
+      contentWarningNote: clip.contentWarningNote || '',
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -579,6 +589,50 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
           </div>
         </div>
 
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-white/10">
+          <div>
+            <label htmlFor="clip-warning" className="block text-xs font-medium text-[#c5d4e8] mb-1.5">
+              Aviso de conteúdo (aplica blur leve no pôster)
+            </label>
+            <select
+              id="clip-warning"
+              value={form.contentWarning || 'none'}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  contentWarning: e.target.value as ContentWarningType,
+                  contentWarningNote:
+                    e.target.value === 'none' ? '' : form.contentWarningNote || '',
+                })
+              }
+              className="w-full h-11 px-3 bg-[#060d1c] border border-white/15 rounded-md text-sm text-[#f0f5fc] focus:outline-none focus:border-[#3b82f6]"
+            >
+              {CONTENT_WARNING_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {hasContentWarning(form.contentWarning) && (
+            <div>
+              <label htmlFor="clip-warning-note" className="block text-xs font-medium text-[#c5d4e8] mb-1.5">
+                Detalhe do aviso (opcional)
+              </label>
+              <input
+                id="clip-warning-note"
+                type="text"
+                maxLength={160}
+                value={form.contentWarningNote || ''}
+                onChange={(e) => setForm({ ...form, contentWarningNote: e.target.value })}
+                placeholder="Ex.: Contém nudez e cenas de violência"
+                className="w-full h-11 px-3.5 bg-[#060d1c] border border-white/15 rounded-md text-sm text-[#f0f5fc] focus:outline-none focus:border-[#3b82f6]"
+              />
+            </div>
+          )}
+        </div>
+
         <div className="flex flex-wrap items-center gap-6 pt-2">
           <label className="inline-flex items-center gap-2 text-sm text-[#cbd9ec] cursor-pointer">
             <input
@@ -632,6 +686,9 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
                   {clip.seasonEpisode ? ` · ${clip.seasonEpisode}` : ''}
                   {clip.representation ? ` · ${clip.representation}` : ''}
                   {clip.isFeatured ? ' · Em destaque' : ''}
+                  {getContentWarningBadge(clip.contentWarning)
+                    ? ` · ${getContentWarningBadge(clip.contentWarning)}`
+                    : ''}
                   {clip.videoSource === 'gdrive' && clip.driveFileId
                     ? ` · Drive ID: ${clip.driveFileId}`
                     : ''}
