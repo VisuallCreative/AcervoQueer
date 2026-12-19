@@ -178,3 +178,136 @@ export function buildDriveFolderFallbackResult(
     message,
   };
 }
+
+export type DriveFolderGroupKind = 'subtitled' | 'dubbed' | 'other';
+
+export interface DriveFolderGroup {
+  key: string;
+  label: string;
+  kind: DriveFolderGroupKind;
+  count: number;
+}
+
+const ROOT_GROUP_KEY = '__root__';
+
+function normalizeFolderLabel(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+export function classifyDriveFolderKind(label: string): DriveFolderGroupKind {
+  const norm = normalizeFolderLabel(label);
+  if (/(^|[^a-z])(leg|legendad[oa]s?|sub|subtitled|original)([^a-z]|$)/.test(norm)) {
+    return 'subtitled';
+  }
+  if (/(^|[^a-z])(dub|dublad[oa]s?|dubbing|pt[\s-]*br|portugues)([^a-z]|$)/.test(norm)) {
+    return 'dubbed';
+  }
+  return 'other';
+}
+
+export function getDriveFolderGroups(videos: DriveFolderEntry[]): DriveFolderGroup[] {
+  if (videos.length === 0) return [];
+
+  const counts = new Map<string, { label: string; count: number }>();
+  for (const video of videos) {
+    const rawFolder = video.folderName?.trim() || '';
+    const key = rawFolder || ROOT_GROUP_KEY;
+    const label = rawFolder || 'Pasta principal';
+    const existing = counts.get(key);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      counts.set(key, { label, count: 1 });
+    }
+  }
+
+  if (counts.size <= 1) return [];
+
+  const kindOrder: Record<DriveFolderGroupKind, number> = {
+    subtitled: 0,
+    dubbed: 1,
+    other: 2,
+  };
+
+  return Array.from(counts.entries())
+    .map(([key, info]) => ({
+      key,
+      label: info.label,
+      kind: key === ROOT_GROUP_KEY ? ('other' as const) : classifyDriveFolderKind(info.label),
+      count: info.count,
+    }))
+    .sort((a, b) => {
+      const orderDiff = kindOrder[a.kind] - kindOrder[b.kind];
+      if (orderDiff !== 0) return orderDiff;
+      return a.label.localeCompare(b.label, 'pt-BR', { numeric: true, sensitivity: 'base' });
+    });
+}
+
+export function filterDriveVideosByGroup(
+  videos: DriveFolderEntry[],
+  groupKey: string | null
+): DriveFolderEntry[] {
+  if (!groupKey) return videos;
+  return videos.filter((video) => (video.folderName?.trim() || ROOT_GROUP_KEY) === groupKey);
+}
+
+export function extractEpisodeNumberKey(name: string): string | null {
+  const clean = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  const seasonEp = clean.match(/\bs(\d{1,2})[\s._-]*e(\d{1,3})\b/);
+  if (seasonEp) {
+    return `s${Number(seasonEp[1])}e${Number(seasonEp[2])}`;
+  }
+
+  const epWord = clean.match(/(?:episodio|episode|ep|cap|capitulo)[\s._-]*(\d{1,3})\b/);
+  if (epWord) {
+    return `ep${Number(epWord[1])}`;
+  }
+
+  const leadingNum = clean.match(/^(\d{1,3})(?:[\s._-]|$)/);
+  if (leadingNum) {
+    return `ep${Number(leadingNum[1])}`;
+  }
+
+  return null;
+}
+
+export function findMatchingEpisodeInGroup(
+  currentVideo: DriveFolderEntry | null,
+  targetVideos: DriveFolderEntry[]
+): DriveFolderEntry | null {
+  if (targetVideos.length === 0) return null;
+  if (!currentVideo) return targetVideos[0];
+
+  const key = extractEpisodeNumberKey(currentVideo.name);
+  if (key) {
+    const exactMatch = targetVideos.find((v) => extractEpisodeNumberKey(v.name) === key);
+    if (exactMatch) return exactMatch;
+
+    // Also match epN against sXeN if one folder includes season prefix and the other doesn't
+    const epFallback = key.match(/e(\d+)$/)?.[1] || key.match(/^ep(\d+)$/)?.[1];
+    if (epFallback) {
+      const looseMatch = targetVideos.find((v) => {
+        const vKey = extractEpisodeNumberKey(v.name);
+        if (!vKey) return false;
+        const vNum = vKey.match(/e(\d+)$/)?.[1] || vKey.match(/^ep(\d+)$/)?.[1];
+        return vNum === epFallback;
+      });
+      if (looseMatch) return looseMatch;
+    }
+  }
+
+  const normalizedCurrent = normalizeFolderLabel(currentVideo.displayName);
+  const nameMatch = targetVideos.find(
+    (v) => normalizeFolderLabel(v.displayName) === normalizedCurrent
+  );
+  return nameMatch ?? targetVideos[0];
+}
+

@@ -11,6 +11,7 @@ import {
   removeWatchEntry,
   resolveContinueWatching,
   shuffleItems,
+  shuffleWithSeed,
 } from './watchHistory';
 
 function makeClip(id: string, title: string): ClipItem {
@@ -147,5 +148,18 @@ describe('watchHistory', () => {
     assert.deepEqual(input, [1, 2, 3, 4]);
     assert.equal(result.length, 4);
     assert.deepEqual([...result].sort(), [1, 2, 3, 4]);
+  });
+
+  it('shuffleWithSeed is deterministic per seed and varies across seeds', () => {
+    const items = Array.from({ length: 12 }, (_, i) => `item-${i}`);
+    const first = shuffleWithSeed(items, 'visit-a:cat-1');
+    const repeated = shuffleWithSeed(items, 'visit-a:cat-1');
+    const otherCat = shuffleWithSeed(items, 'visit-a:cat-2');
+    const otherVisit = shuffleWithSeed(items, 'visit-b:cat-1');
+
+    assert.deepEqual(first, repeated);
+    assert.deepEqual([...first].sort(), [...items].sort());
+    assert.notDeepEqual(first, otherCat);
+    assert.notDeepEqual(first, otherVisit);
   });
 });

@@ -16,6 +16,11 @@ import {
 import { checkDriveLinkPermission, fetchDriveFolderItems } from '../services/catalogService';
 import { ClipItem, DriveCheckResult, DriveFolderItemsResult } from '../types';
 import { AudioVariant, getClipAudioOptions } from '../utils/audioOptions';
+import {
+  filterDriveVideosByGroup,
+  findMatchingEpisodeInGroup,
+  getDriveFolderGroups,
+} from '../utils/driveFolderApi';
 import { parseVideoLink } from '../utils/videoParser';
 
 interface VideoPlayerProps {
@@ -33,6 +38,7 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
   const [folderView, setFolderView] = useState<'list' | 'grid'>('list');
   const [folderLoading, setFolderLoading] = useState(false);
   const [folderData, setFolderData] = useState<DriveFolderItemsResult | null>(null);
+  const [activeFolderGroup, setActiveFolderGroup] = useState<string | null>(null);
   const [activeFolderVideoId, setActiveFolderVideoId] = useState<string | null>(null);
   const [showRawFolder, setShowRawFolder] = useState(false);
 
@@ -57,6 +63,7 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
     setIframeLoaded(false);
     setDriveStatus(null);
     setFolderData(null);
+    setActiveFolderGroup(null);
     setActiveFolderVideoId(null);
     setShowRawFolder(false);
 
@@ -76,7 +83,16 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
           if (cancelled) return;
           setFolderData(result);
           if (result.videos.length > 0) {
-            setActiveFolderVideoId(result.videos[0].id);
+            const groups = getDriveFolderGroups(result.videos);
+            if (groups.length > 1) {
+              const firstGroup = groups[0].key;
+              const firstGroupVideos = filterDriveVideosByGroup(result.videos, firstGroup);
+              setActiveFolderGroup(firstGroup);
+              setActiveFolderVideoId(firstGroupVideos[0]?.id ?? result.videos[0].id);
+            } else {
+              setActiveFolderGroup(null);
+              setActiveFolderVideoId(result.videos[0].id);
+            }
           }
           if (result.status === 'permission_required' || result.status === 'not_found') {
             setDriveStatus({
@@ -240,10 +256,75 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
   }
 
   const folderVideos = folderData?.videos ?? [];
+  const folderGroups = useMemo(() => getDriveFolderGroups(folderVideos), [folderVideos]);
+  const hasMultipleFolderGroups = folderGroups.length > 1;
+  const effectiveFolderGroup =
+    hasMultipleFolderGroups
+      ? folderGroups.some((g) => g.key === activeFolderGroup)
+        ? activeFolderGroup
+        : folderGroups[0].key
+      : null;
+  const visibleFolderVideos = useMemo(
+    () => filterDriveVideosByGroup(folderVideos, effectiveFolderGroup),
+    [folderVideos, effectiveFolderGroup]
+  );
   const activeFolderVideo =
     parsed.isFolder && folderVideos.length > 0
-      ? folderVideos.find((v) => v.id === activeFolderVideoId) ?? folderVideos[0]
+      ? folderVideos.find((v) => v.id === activeFolderVideoId) ??
+        visibleFolderVideos[0] ??
+        folderVideos[0]
       : null;
+
+  const folderGroupSwitcher =
+    hasMultipleFolderGroups && activeFolderVideo && !showRawFolder ? (
+      <div
+        role="tablist"
+        aria-label="Pastas de áudio e player"
+        className="glass-panel rounded-2xl p-1.5 inline-flex flex-wrap items-center gap-1"
+      >
+        {folderGroups.map((group) => {
+          const active = effectiveFolderGroup === group.key;
+          return (
+            <button
+              key={group.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                if (!active) {
+                  const targetVideos = filterDriveVideosByGroup(folderVideos, group.key);
+                  const nextVideo = findMatchingEpisodeInGroup(activeFolderVideo, targetVideos);
+                  setIframeLoaded(false);
+                  setActiveFolderGroup(group.key);
+                  if (nextVideo) {
+                    setActiveFolderVideoId(nextVideo.id);
+                  }
+                }
+              }}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                active
+                  ? 'bg-[#3b82f6] text-white shadow-[0_8px_20px_-8px_rgba(56,189,248,0.65)]'
+                  : 'text-[#9db0cb] hover:text-white hover:bg-white/[0.06]'
+              }`}
+            >
+              {group.kind === 'subtitled' ? (
+                <Subtitles className="w-4 h-4" aria-hidden="true" />
+              ) : group.kind === 'dubbed' ? (
+                <Volume2 className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Folder className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>{group.label}</span>
+              {group.count > 1 && (
+                <span className={active ? 'text-white/80 text-[11px]' : 'text-[#7e92b0] text-[11px]'}>
+                  ({group.count})
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
 
   if (parsed.isFolder && parsed.driveFileId && folderLoading) {
     return (
@@ -379,7 +460,12 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
 
   return (
     <div className="space-y-3">
-      {audioSwitcher}
+      {(audioSwitcher || folderGroupSwitcher) && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {audioSwitcher}
+          {folderGroupSwitcher}
+        </div>
+      )}
 
       {driveBlocked && (
         <div
@@ -423,9 +509,13 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
           <span className="truncate min-w-0">
             {activeOption ? `${activeOption.label} · ` : ''}
             {activeFolderVideo
-              ? folderVideos.length > 1
-                ? activeFolderVideo.displayName
-                : 'Player incorporado via Google Drive'
+              ? visibleFolderVideos.length > 1
+                ? hasMultipleFolderGroups && activeFolderVideo.folderName
+                  ? `${activeFolderVideo.folderName} · ${activeFolderVideo.displayName}`
+                  : activeFolderVideo.displayName
+                : hasMultipleFolderGroups && activeFolderVideo.folderName
+                  ? `${activeFolderVideo.folderName} · Player incorporado via Google Drive`
+                  : 'Player incorporado via Google Drive'
               : parsed.source === 'gdrive'
                 ? 'Player incorporado via Google Drive · Use os controles internos para play, pausa e volume'
                 : `Player incorporado (${parsed.source})`}
@@ -476,13 +566,15 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
           </div>
         </div>
 
-        {activeFolderVideo && folderVideos.length > 1 && (
+        {activeFolderVideo && visibleFolderVideos.length > 1 && (
           <div className="bg-[#061024]/70 border-t border-white/10 p-4 sm:p-5 space-y-3">
             <p className="text-xs font-medium text-[#cbd9ec]">
-              Vídeos encontrados na pasta ({folderVideos.length})
+              {hasMultipleFolderGroups && activeFolderVideo.folderName
+                ? `${activeFolderVideo.folderName} · ${visibleFolderVideos.length} episódios`
+                : `Vídeos encontrados na pasta (${visibleFolderVideos.length})`}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {folderVideos.map((video, index) => {
+              {visibleFolderVideos.map((video, index) => {
                 const isSelected = activeFolderVideo.id === video.id;
                 return (
                   <button
@@ -512,7 +604,7 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      {video.folderName && (
+                      {!hasMultipleFolderGroups && video.folderName && (
                         <span className="block text-[10px] text-[#7dd3fc] truncate">
                           {video.folderName}
                         </span>

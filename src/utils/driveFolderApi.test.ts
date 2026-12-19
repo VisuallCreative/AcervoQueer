@@ -4,7 +4,12 @@ import {
   buildDriveFileMetaUrl,
   buildDriveFolderListUrl,
   classifyDriveApiError,
+  classifyDriveFolderKind,
   dedupeDriveVideos,
+  extractEpisodeNumberKey,
+  filterDriveVideosByGroup,
+  findMatchingEpisodeInGroup,
+  getDriveFolderGroups,
   GOOGLE_DRIVE_FOLDER_MIME,
   isJsonContentType,
   isValidDriveFolderId,
@@ -94,4 +99,63 @@ test('classifyDriveApiError distinguishes service_disabled, not_found, and permi
   assert.equal(classifyDriveApiError(404, { error: { message: 'File not found' } }), 'not_found');
   assert.equal(classifyDriveApiError(403, { error: { message: 'Forbidden' } }), 'permission_required');
   assert.equal(classifyDriveApiError(500, null), 'unknown');
+});
+
+test('getDriveFolderGroups orders Legendado before Dublado and hides bar for single folder', () => {
+  const dub = parseDriveApiFileList(
+    [
+      { id: '1DubEp01ExampleId1234567890abcdef', name: 'Episódio.01.mp4', mimeType: 'video/mp4' },
+      { id: '1DubEp02ExampleId1234567890abcdef', name: 'Episódio.02.mp4', mimeType: 'video/mp4' },
+    ],
+    'Dublado'
+  ).videos;
+  const leg = parseDriveApiFileList(
+    [
+      { id: '1LegEp01ExampleId1234567890abcdef', name: 'Episódio.01.mp4', mimeType: 'video/mp4' },
+      { id: '1LegEp02ExampleId1234567890abcdef', name: 'Episódio.02.mp4', mimeType: 'video/mp4' },
+    ],
+    'Legendado'
+  ).videos;
+
+  assert.deepEqual(getDriveFolderGroups(leg), []);
+
+  const groups = getDriveFolderGroups([...dub, ...leg]);
+  assert.deepEqual(
+    groups.map((g) => ({ label: g.label, kind: g.kind, count: g.count })),
+    [
+      { label: 'Legendado', kind: 'subtitled', count: 2 },
+      { label: 'Dublado', kind: 'dubbed', count: 2 },
+    ]
+  );
+
+  assert.equal(classifyDriveFolderKind('LEG - 1080p'), 'subtitled');
+  assert.equal(classifyDriveFolderKind('Audio PT-BR'), 'dubbed');
+  assert.equal(classifyDriveFolderKind('Player 1'), 'other');
+
+  const onlyDub = filterDriveVideosByGroup([...dub, ...leg], 'Dublado');
+  assert.equal(onlyDub.length, 2);
+  assert.ok(onlyDub.every((v) => v.folderName === 'Dublado'));
+});
+
+test('findMatchingEpisodeInGroup keeps the same episode when switching Legendado and Dublado', () => {
+  const leg = parseDriveApiFileList(
+    [
+      { id: '1LegEp01ExampleId1234567890abcdef', name: 'Episódio.01.mp4', mimeType: 'video/mp4' },
+      { id: '1LegEp03ExampleId1234567890abcdef', name: 'Episódio.03.mp4', mimeType: 'video/mp4' },
+    ],
+    'Legendado'
+  ).videos;
+  const dub = parseDriveApiFileList(
+    [
+      { id: '1DubEp01ExampleId1234567890abcdef', name: 'S01E01.mp4', mimeType: 'video/mp4' },
+      { id: '1DubEp03ExampleId1234567890abcdef', name: 'S01E03.mp4', mimeType: 'video/mp4' },
+    ],
+    'Dublado'
+  ).videos;
+
+  assert.equal(extractEpisodeNumberKey('Episódio.03.mp4'), 'ep3');
+  assert.equal(extractEpisodeNumberKey('S01E03.mp4'), 's1e3');
+
+  const matched = findMatchingEpisodeInGroup(leg[1], dub);
+  assert.equal(matched?.id, dub[1].id);
 });

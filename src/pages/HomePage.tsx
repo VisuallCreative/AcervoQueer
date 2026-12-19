@@ -11,6 +11,7 @@ import {
   getProgressPercent,
   parseTimestampInput,
   resolveContinueWatchingWithProgress,
+  shuffleWithSeed,
 } from '../utils/watchHistory';
 
 type MediaFilter = 'todos' | 'filme' | 'serie';
@@ -28,31 +29,42 @@ export function HomePage() {
     clearHistory,
   } = useCatalog();
   const [mediaFilter, setMediaFilter] = useState<MediaFilter>('todos');
+  const [shuffleSeed] = useState(
+    () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+  );
 
   const continueWatching = useMemo(
     () => resolveContinueWatchingWithProgress(watchHistory, clips, 12),
     [watchHistory, clips]
   );
 
-  const sortedClips = useMemo(
-    () => [...clips].sort((a, b) => b.createdAtMs - a.createdAtMs),
+  const canonicalClips = useMemo(
+    () => [...clips].sort((a, b) => a.id.localeCompare(b.id)),
     [clips]
   );
 
+  const shuffledClips = useMemo(
+    () => shuffleWithSeed(canonicalClips, `${shuffleSeed}:acervo`),
+    [canonicalClips, shuffleSeed]
+  );
+
   const filteredClips = useMemo(() => {
-    if (mediaFilter === 'todos') return sortedClips;
-    return sortedClips.filter((clip) => clip.productionType === mediaFilter);
-  }, [sortedClips, mediaFilter]);
+    if (mediaFilter === 'todos') return shuffledClips;
+    return shuffledClips.filter((clip) => clip.productionType === mediaFilter);
+  }, [shuffledClips, mediaFilter]);
 
   const categoryRows = useMemo(() => {
     return [...categories]
       .sort((a, b) => a.order - b.order)
       .map((cat) => ({
         category: cat,
-        items: sortedClips.filter((clip) => clip.categoryIds.includes(cat.slug)),
+        items: shuffleWithSeed(
+          canonicalClips.filter((clip) => clip.categoryIds.includes(cat.slug)),
+          `${shuffleSeed}:cat:${cat.id}`
+        ),
       }))
       .filter((row) => row.items.length > 0);
-  }, [categories, sortedClips]);
+  }, [categories, canonicalClips, shuffleSeed]);
 
   return (
     <div className="px-3 sm:px-6">

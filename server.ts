@@ -301,9 +301,9 @@ app.get('/api/drive/folder-items', async (req: Request, res: Response) => {
     let videos = parsed.videos.map((v) => ({ ...v }));
 
     // If the folder has no direct video files but contains subfolders (e.g. season/language folder),
-    // inspect up to 4 direct subfolders once to pull playable video files directly into the player.
+    // inspect up to 6 direct subfolders once to pull playable video files directly into the player.
     if (videos.length === 0 && parsed.subfolders.length > 0) {
-      const targets = parsed.subfolders.slice(0, 4);
+      const targets = parsed.subfolders.slice(0, 6);
       const nestedResults = await Promise.all(
         targets.map(async (sub) => {
           const subRes = await fetchFolderHtml(sub.id);

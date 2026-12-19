@@ -696,7 +696,7 @@ async function fetchDriveFolderItemsViaApi(folderId: string): Promise<DriveFolde
 
     let videos = listResult.videos;
     if (videos.length === 0 && listResult.subfolders.length > 0) {
-      const targets = listResult.subfolders.slice(0, 4);
+      const targets = listResult.subfolders.slice(0, 6);
       const nested = await Promise.all(
         targets.map(async (sub) => {
           const subRes = await fetchDriveFolderListViaApi(sub.id, apiKey, sub.name).catch(() => ({
