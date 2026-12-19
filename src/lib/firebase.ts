@@ -27,7 +27,24 @@ export const FIREBASE_CONFIG = {
   measurementId: 'G-MBGQ4YSCM1',
 };
 
-const app = getApps().length > 0 ? getApps()[0] : initializeApp(FIREBASE_CONFIG);
+const CUSTOM_AUTH_HOSTS = new Set(['acervoqueer.site', 'www.acervoqueer.site']);
+
+function resolveAuthDomain(defaultAuthDomain: string): string {
+  if (typeof window === 'undefined') return defaultAuthDomain;
+  const hostname = window.location.hostname.toLowerCase();
+  if (CUSTOM_AUTH_HOSTS.has(hostname)) {
+    return 'acervoqueer.site';
+  }
+  return defaultAuthDomain;
+}
+
+const app =
+  getApps().length > 0
+    ? getApps()[0]
+    : initializeApp({
+        ...FIREBASE_CONFIG,
+        authDomain: resolveAuthDomain(FIREBASE_CONFIG.authDomain),
+      });
 
 function createFirestoreInstance(): Firestore {
   if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') {
