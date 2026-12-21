@@ -1,4 +1,5 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bookmark,
   Check,
@@ -38,6 +39,18 @@ export function ClipActionBar({ clipId, clipTitle }: ClipActionBarProps) {
   const [ratingOpen, setRatingOpen] = useState(false);
   const [newListName, setNewListName] = useState('');
   const [newListError, setNewListError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!ratingOpen && !listModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setRatingOpen(false);
+        setListModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [ratingOpen, listModalOpen]);
 
   const fav = isFavorite(clipId);
   const later = isWatchLater(clipId);
@@ -122,84 +135,25 @@ export function ClipActionBar({ clipId, clipTitle }: ClipActionBarProps) {
             {watched ? 'Assistido' : 'Marcar assistido'}
           </button>
 
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setRatingOpen((prev) => !prev)}
-              aria-expanded={ratingOpen}
-              className={`inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl text-xs font-medium border transition-all whitespace-nowrap ${
-                userRating !== null
-                  ? 'bg-amber-400/20 border-amber-300/50 text-amber-100'
-                  : 'bg-white/[0.05] border-white/15 text-[#dbeafe] hover:bg-white/[0.1] hover:text-white'
-              }`}
-            >
-              <Star
-                className={`w-4 h-4 ${userRating !== null ? 'fill-amber-300 text-amber-300' : 'text-amber-200'}`}
-                aria-hidden="true"
-              />
-              <span className="tabular-nums">
-                {userRating !== null ? `Sua nota: ${userRating}/10` : 'Avaliar'}
-              </span>
-            </button>
-
-            {ratingOpen && (
-              <div
-                role="dialog"
-                aria-label={`Avaliar ${clipTitle} de 0 a 10`}
-                className="absolute left-0 top-12 z-30 w-72 sm:w-80 rounded-2xl bg-[#08152e]/95 backdrop-blur-2xl border border-sky-200/25 shadow-[0_20px_50px_-14px_rgba(2,6,23,0.95)] p-3.5 space-y-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-[#f4f7fb]">
-                    Sua nota (0 a 10)
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setRatingOpen(false)}
-                    aria-label="Fechar avaliador"
-                    className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9db0cb] hover:text-white hover:bg-white/10"
-                  >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-6 gap-1.5">
-                  {Array.from({ length: 11 }, (_, score) => {
-                    const selected = userRating === score;
-                    return (
-                      <button
-                        key={score}
-                        type="button"
-                        onClick={() => {
-                          setRating(clipId, score);
-                          setRatingOpen(false);
-                        }}
-                        className={`h-9 rounded-lg text-xs font-mono font-semibold tabular-nums border transition-colors ${
-                          selected
-                            ? 'bg-amber-300 text-[#050811] border-amber-200'
-                            : 'bg-white/[0.05] text-[#dbeafe] border-white/10 hover:bg-white/[0.14]'
-                        }`}
-                      >
-                        {score}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {userRating !== null && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRating(clipId, null);
-                      setRatingOpen(false);
-                    }}
-                    className="text-xs text-[#9db0cb] hover:text-rose-200 transition-colors"
-                  >
-                    Remover minha nota
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => setRatingOpen(true)}
+            aria-expanded={ratingOpen}
+            aria-haspopup="dialog"
+            className={`inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl text-xs font-medium border transition-all whitespace-nowrap ${
+              userRating !== null
+                ? 'bg-amber-400/20 border-amber-300/50 text-amber-100'
+                : 'bg-white/[0.05] border-white/15 text-[#dbeafe] hover:bg-white/[0.1] hover:text-white'
+            }`}
+          >
+            <Star
+              className={`w-4 h-4 ${userRating !== null ? 'fill-amber-300 text-amber-300' : 'text-amber-200'}`}
+              aria-hidden="true"
+            />
+            <span className="tabular-nums">
+              {userRating !== null ? `Sua nota: ${userRating}/10` : 'Avaliar'}
+            </span>
+          </button>
 
           <button
             type="button"
@@ -237,22 +191,114 @@ export function ClipActionBar({ clipId, clipTitle }: ClipActionBarProps) {
         </div>
       </section>
 
-      {/* Custom Lists Modal */}
-      {listModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#020617]/75 backdrop-blur-md"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Adicionar ${clipTitle} a uma lista`}
-          onClick={() => setListModalOpen(false)}
-        >
+      {/* Rating Modal (Portal to escape stacking context & never clip on mobile) */}
+      {ratingOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="w-full max-w-md glass-panel rounded-3xl overflow-hidden shadow-[0_28px_70px_-14px_rgba(2,6,23,0.95)]"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#020617]/75 backdrop-blur-md"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Avaliar ${clipTitle} de 0 a 10`}
+            onClick={() => setRatingOpen(false)}
           >
-            <div className="px-6" aria-hidden="true">
-              <div className="h-[2px] w-full spectrum-rule opacity-90 rounded-full" />
+            <div
+              className="w-full max-w-sm rounded-3xl bg-[#08152e]/95 backdrop-blur-2xl border border-sky-200/25 overflow-hidden shadow-[0_28px_70px_-14px_rgba(2,6,23,0.95)]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6" aria-hidden="true">
+                <div className="h-[2px] w-full spectrum-rule opacity-90 rounded-full" />
+              </div>
+              <div className="p-5 sm:p-6 space-y-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs tracking-[0.12em] text-amber-300 mb-1">
+                      Sua nota (0 a 10)
+                    </p>
+                    <h2 className="font-serif text-2xl text-[#f4f7fb] truncate">
+                      {clipTitle}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRatingOpen(false)}
+                    aria-label="Fechar avaliador"
+                    className="w-8 h-8 rounded-xl flex items-center justify-center text-[#9db0cb] hover:text-white hover:bg-white/10 shrink-0"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-6 gap-2">
+                  {Array.from({ length: 11 }, (_, score) => {
+                    const selected = userRating === score;
+                    return (
+                      <button
+                        key={score}
+                        type="button"
+                        onClick={() => {
+                          setRating(clipId, score);
+                          setRatingOpen(false);
+                        }}
+                        className={`h-11 rounded-xl text-sm font-mono font-semibold tabular-nums border transition-all active:scale-95 ${
+                          selected
+                            ? 'bg-amber-300 text-[#050811] border-amber-200 shadow-sm'
+                            : 'bg-white/[0.06] text-[#f4f7fb] border-white/15 hover:bg-white/[0.16]'
+                        }`}
+                      >
+                        {score}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  {userRating !== null ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRating(clipId, null);
+                        setRatingOpen(false);
+                      }}
+                      className="text-xs font-medium text-[#9db0cb] hover:text-rose-200 transition-colors"
+                    >
+                      Remover minha nota
+                    </button>
+                  ) : (
+                    <p className="text-xs text-[#7e92b0]">Toque em um número para salvar</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setRatingOpen(false)}
+                    className="text-xs font-medium text-[#cbd9ec] hover:text-white px-3 py-1.5 rounded-lg hover:bg-white/10 transition-colors"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              </div>
             </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Custom Lists Modal (Portal) */}
+      {listModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#020617]/75 backdrop-blur-md"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Adicionar ${clipTitle} a uma lista`}
+            onClick={() => setListModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-md glass-panel rounded-3xl overflow-hidden shadow-[0_28px_70px_-14px_rgba(2,6,23,0.95)]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6" aria-hidden="true">
+                <div className="h-[2px] w-full spectrum-rule opacity-90 rounded-full" />
+              </div>
             <div className="p-6 space-y-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -338,9 +384,10 @@ export function ClipActionBar({ clipId, clipTitle }: ClipActionBarProps) {
                 )}
               </form>
             </div>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
     </>
   );
 }
