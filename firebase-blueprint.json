@@ -6,6 +6,7 @@
       "type": "object",
       "properties": {
         "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "originalTitle": { "type": "string", "maxLength": 160 },
         "productionType": { "type": "string", "enum": ["filme", "serie"] },
         "seasonEpisode": { "type": "string", "maxLength": 40 },
         "videoUrl": { "type": "string", "minLength": 1, "maxLength": 600 },

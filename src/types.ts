@@ -19,6 +19,7 @@ export interface SeriesEpisodeItem {
 export interface ClipItem {
   id: string;
   title: string;
+  originalTitle?: string;
   productionType: ProductionType;
   seasonEpisode: string;
   videoUrl: string;

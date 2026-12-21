@@ -82,7 +82,7 @@ service cloud.firestore {
           'authorId', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'title', 'productionType', 'seasonEpisode', 'videoUrl', 'videoSource',
+          'title', 'originalTitle', 'productionType', 'seasonEpisode', 'videoUrl', 'videoSource',
           'videoUrlSubtitled', 'videoUrlDubbed', 'episodes',
           'driveFileId', 'posterUrl', 'description', 'characters', 'categoryIds',
           'representation', 'year', 'duration', 'curatorNote', 'country',
@@ -91,6 +91,7 @@ service cloud.firestore {
           'authorId', 'createdAt', 'updatedAt'
         ]) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        isValidOptionalString(data, 'originalTitle', 160) &&
         data.productionType in ['filme', 'serie'] &&
         isValidOptionalString(data, 'seasonEpisode', 40) &&
         data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 600 &&
@@ -250,7 +251,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'title', 'productionType', 'seasonEpisode', 'videoUrl', 'videoSource',
+          'title', 'originalTitle', 'productionType', 'seasonEpisode', 'videoUrl', 'videoSource',
           'videoUrlSubtitled', 'videoUrlDubbed', 'episodes',
           'driveFileId', 'posterUrl', 'description', 'characters', 'categoryIds',
           'representation', 'year', 'duration', 'curatorNote', 'country',

@@ -52,6 +52,7 @@ import {
   isValidDriveFolderId,
 } from '../utils/driveFolderApi';
 import { isValidPosterDataUrl, MAX_POSTER_DATA_URL_LENGTH } from '../utils/imageUpload';
+import { resolveOriginalTitle } from '../utils/originalTitles';
 import { parseVideoLink, slugifyCategory } from '../utils/videoParser';
 import { MAX_WATCH_HISTORY, WatchHistoryEntry } from '../utils/watchHistory';
 
@@ -91,9 +92,12 @@ function sanitizeCategoryIds(ids: string[]): string[] {
 }
 
 function mapClipDoc(id: string, data: Record<string, unknown>): ClipItem {
+  const title = String(data.title || '');
+  const rawOriginalTitle = typeof data.originalTitle === 'string' ? data.originalTitle : '';
   return {
     id,
-    title: String(data.title || ''),
+    title,
+    originalTitle: resolveOriginalTitle({ id, title, originalTitle: rawOriginalTitle }),
     productionType: data.productionType === 'serie' ? 'serie' : 'filme',
     seasonEpisode: String(data.seasonEpisode || ''),
     videoUrl: String(data.videoUrl || ''),
@@ -184,6 +188,50 @@ function mapCategoryDoc(id: string, data: Record<string, unknown>): CategoryItem
     createdAtMs: toMs(data.createdAt),
     updatedAtMs: toMs(data.updatedAt),
   };
+}
+
+export async function fetchClipById(clipId: string): Promise<ClipItem | null> {
+  try {
+    const snap = await getDoc(doc(db, 'clips', clipId));
+    if (!snap.exists()) return null;
+    return mapClipDoc(snap.id, snap.data() as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+export function formatFirestoreWriteError(
+  error: unknown,
+  fallback = 'Erro ao salvar no banco de dados. Confira as permissões e os campos preenchidos.'
+): string {
+  const raw = error instanceof Error ? error.message : String(error || '');
+  let detail = raw;
+  try {
+    const parsed = JSON.parse(raw) as { error?: string };
+    if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+      detail = parsed.error.trim();
+    }
+  } catch {
+    // plain error text
+  }
+
+  const lower = detail.toLowerCase();
+  if (lower.includes('permission') || lower.includes('insufficient')) {
+    return 'Permissão negada pelo Firestore. Confira se você publicou as regras mais recentes no projeto acervo-queer (banco default) e se entrou com a conta admin verificada.';
+  }
+  if (lower.includes('quota')) {
+    return 'Limite diário gratuito do Firestore atingido. Aguarde a renovação da cota.';
+  }
+  if (lower.includes('maximum') || lower.includes('too large') || lower.includes('1048576')) {
+    return 'Este título ficou grande demais para salvar (geralmente pôster muito pesado). Tente enviar uma capa mais leve.';
+  }
+  if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
+    return 'Sem conexão com o banco de dados agora. Verifique sua internet e tente novamente.';
+  }
+  if (detail && detail.length <= 180) {
+    return `${fallback} (${detail})`;
+  }
+  return fallback;
 }
 
 export async function fetchClips(): Promise<ClipItem[]> {
@@ -287,6 +335,7 @@ export async function fetchAllCatalogData(): Promise<{
 
 export interface ClipInput {
   title: string;
+  originalTitle?: string;
   productionType: ProductionType;
   seasonEpisode: string;
   videoUrl: string;
@@ -357,6 +406,7 @@ export async function createClip(input: ClipInput, authorId: string): Promise<st
   const clipId = makeDocId('clip');
   const payload = {
     title: clampString(input.title, 160),
+    ...(input.originalTitle?.trim() ? { originalTitle: clampString(input.originalTitle, 160) } : {}),
     productionType: input.productionType === 'serie' ? 'serie' : 'filme',
     seasonEpisode: clampString(input.seasonEpisode, 40),
     videoUrl: clampString(parsed.isValid ? parsed.normalizedUrl : primaryRaw, 600),
@@ -399,7 +449,11 @@ export async function createClip(input: ClipInput, authorId: string): Promise<st
   }
 }
 
-export async function updateClip(clipId: string, input: ClipInput): Promise<void> {
+export async function updateClip(
+  clipId: string,
+  input: ClipInput,
+  existingClip?: Partial<ClipItem> | null
+): Promise<void> {
   const subUrl = normalizeOptionalVideoUrl(input.videoUrlSubtitled);
   const dubUrl = normalizeOptionalVideoUrl(input.videoUrlDubbed);
   const episodes = sanitizeEpisodes(input.episodes);
@@ -407,8 +461,30 @@ export async function updateClip(clipId: string, input: ClipInput): Promise<void
   const parsed = parseVideoLink(primaryRaw);
   const normalizedWarning = normalizeContentWarning(input.contentWarning);
   const cleanWarningNote = clampString(input.contentWarningNote, 160);
+  const cleanCountry = clampString(input.country, 80);
+  const cleanReleaseDate = clampString(input.releaseDate, 40);
+  const normalizedEnding =
+    input.endingType === 'happy' ||
+    input.endingType === 'bittersweet' ||
+    input.endingType === 'open' ||
+    input.endingType === 'tragic'
+      ? input.endingType
+      : ('none' as const);
+  const shouldIncludeEnding =
+    normalizedEnding !== 'none' ||
+    Boolean(existingClip?.endingType && existingClip.endingType !== 'none');
+  const shouldIncludeCountry = Boolean(cleanCountry || existingClip?.country);
+  const shouldIncludeUpcoming = Boolean(input.isUpcoming || existingClip?.isUpcoming);
+  const shouldIncludeReleaseDate = Boolean(cleanReleaseDate || existingClip?.releaseDate);
+  const shouldIncludeWarning =
+    hasContentWarning(normalizedWarning) ||
+    Boolean(cleanWarningNote) ||
+    hasContentWarning(existingClip?.contentWarning) ||
+    Boolean(existingClip?.contentWarningNote);
+
   const payload = {
     title: clampString(input.title, 160),
+    ...(input.originalTitle?.trim() ? { originalTitle: clampString(input.originalTitle, 160) } : {}),
     productionType: input.productionType === 'serie' ? 'serie' : 'filme',
     seasonEpisode: clampString(input.seasonEpisode, 40),
     videoUrl: clampString(parsed.isValid ? parsed.normalizedUrl : primaryRaw, 600),
@@ -425,28 +501,19 @@ export async function updateClip(clipId: string, input: ClipInput): Promise<void
     year: clampString(input.year, 10),
     duration: clampString(input.duration, 20),
     curatorNote: clampString(input.curatorNote, 400),
-    country: clampString(input.country, 80),
-    endingType:
-      input.endingType === 'happy' ||
-      input.endingType === 'bittersweet' ||
-      input.endingType === 'open' ||
-      input.endingType === 'tragic'
-        ? input.endingType
-        : ('none' as const),
-    isUpcoming: Boolean(input.isUpcoming),
-    releaseDate: clampString(input.releaseDate, 40),
+    ...(shouldIncludeCountry ? { country: cleanCountry } : {}),
+    ...(shouldIncludeEnding ? { endingType: normalizedEnding } : {}),
+    ...(shouldIncludeUpcoming ? { isUpcoming: Boolean(input.isUpcoming) } : {}),
+    ...(shouldIncludeReleaseDate ? { releaseDate: cleanReleaseDate } : {}),
     embeddable: Boolean(parsed.embeddable),
     isFeatured: Boolean(input.isFeatured),
     isDemo: Boolean(input.isDemo),
-    ...(hasContentWarning(normalizedWarning) || cleanWarningNote
+    ...(shouldIncludeWarning
       ? {
-          contentWarning: normalizedWarning,
+          contentWarning: hasContentWarning(normalizedWarning) ? normalizedWarning : 'none',
           contentWarningNote: cleanWarningNote,
         }
-      : {
-          contentWarning: 'none' as const,
-          contentWarningNote: '',
-        }),
+      : {}),
     updatedAt: serverTimestamp(),
   };
 
@@ -463,6 +530,42 @@ export async function deleteClip(clipId: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `clips/${clipId}`);
   }
+}
+
+export async function syncOriginalTitlesToFirestore(
+  clips: ClipItem[],
+  onProgress?: (current: number, total: number, title: string) => void
+): Promise<{ updated: number; failed: number; errorSample?: string }> {
+  const candidates = clips
+    .map((clip) => ({
+      clip,
+      originalTitle: resolveOriginalTitle(clip),
+    }))
+    .filter((entry) => Boolean(entry.originalTitle));
+
+  let updated = 0;
+  let failed = 0;
+  let errorSample: string | undefined;
+
+  for (let i = 0; i < candidates.length; i += 1) {
+    const { clip, originalTitle } = candidates[i];
+    onProgress?.(i + 1, candidates.length, clip.title);
+    try {
+      await updateDoc(doc(db, 'clips', clip.id), {
+        originalTitle: clampString(originalTitle, 160),
+        updatedAt: serverTimestamp(),
+      });
+      updated += 1;
+    } catch (err) {
+      failed += 1;
+      if (!errorSample) {
+        errorSample = formatFirestoreWriteError(err, 'Falha ao atualizar título original.');
+      }
+      console.warn(`Could not sync originalTitle for ${clip.id}:`, err);
+    }
+  }
+
+  return { updated, failed, errorSample };
 }
 
 export interface RecommendationInput {

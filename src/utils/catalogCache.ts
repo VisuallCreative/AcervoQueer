@@ -22,6 +22,7 @@ export interface CatalogCacheSnapshot {
   categories: CategoryItem[];
   recommendations: RecommendationItem[];
   settings: SiteSettings | null;
+  postersStripped?: boolean;
 }
 
 export interface CommunityCacheSnapshot {
@@ -94,6 +95,7 @@ export function loadCatalogCache(nowMs: number = Date.now()): CatalogCacheSnapsh
       categories: parsed.categories,
       recommendations: Array.isArray(parsed.recommendations) ? parsed.recommendations : [],
       settings: parsed.settings ?? null,
+      postersStripped: Boolean(parsed.postersStripped),
     };
   } catch {
     return null;
@@ -125,6 +127,7 @@ export function saveCatalogCache(data: {
     ...snapshot,
     clips: stripLargeInlinePosters(data.clips),
     recommendations: stripLargeInlinePosters(data.recommendations),
+    postersStripped: true,
   });
 }
 

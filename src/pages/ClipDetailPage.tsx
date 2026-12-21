@@ -16,6 +16,7 @@ import {
   hasContentWarning,
 } from '../utils/contentWarning';
 import { buildSeasonSelectorItems } from '../utils/seriesSeasons';
+import { shouldShowSeparateOriginalTitle } from '../utils/originalTitles';
 import { parseVideoLink } from '../utils/videoParser';
 import {
   formatTimestamp,
@@ -296,6 +297,11 @@ export function ClipDetailPage() {
         <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-medium text-[#f4f7fb] leading-[1.06]">
           {clip.title}
         </h1>
+        {shouldShowSeparateOriginalTitle(clip.title, clip.originalTitle) && (
+          <p className="mt-2 font-serif italic text-lg sm:text-xl text-[#9db0cb]">
+            Título original: {clip.originalTitle}
+          </p>
+        )}
       </header>
 
       {/* Aviso de conteúdo */}
@@ -533,8 +539,15 @@ export function ClipDetailPage() {
 
         <aside className="lg:col-span-4 glass-panel rounded-3xl p-7 overflow-hidden">
           <dl className="divide-y divide-white/10 text-sm">
-            {clip.characters && (
+            {clip.originalTitle && (
               <div className="pb-4">
+                <dt className="text-xs text-[#9db0cb] mb-1">Título original</dt>
+                <dd className="text-[#f4f7fb] italic break-words">{clip.originalTitle}</dd>
+              </div>
+            )}
+
+            {clip.characters && (
+              <div className={clip.originalTitle ? 'py-4' : 'pb-4'}>
                 <dt className="text-xs text-[#9db0cb] mb-1">Personagens</dt>
                 <dd className="text-[#f4f7fb] font-medium break-words">{clip.characters}</dd>
               </div>

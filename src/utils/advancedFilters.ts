@@ -140,7 +140,7 @@ export function filterAndSortAdvanced(
 
     if (query) {
       const haystack = normalizeText(
-        `${clip.title} ${clip.characters} ${clip.description} ${clip.representation} ${clip.seasonEpisode} ${clip.curatorNote} ${clip.country || ''} ${clip.year || ''}`
+        `${clip.title} ${clip.originalTitle || ''} ${clip.characters} ${clip.description} ${clip.representation} ${clip.seasonEpisode} ${clip.curatorNote} ${clip.country || ''} ${clip.year || ''}`
       );
       if (!haystack.includes(query)) {
         return false;

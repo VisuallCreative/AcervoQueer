@@ -30,7 +30,7 @@ export function filterAndSortClips(
 
     if (query) {
       const haystack = normalizeText(
-        `${clip.title} ${clip.characters} ${clip.description} ${clip.representation} ${clip.seasonEpisode} ${clip.curatorNote}`
+        `${clip.title} ${clip.originalTitle || ''} ${clip.characters} ${clip.description} ${clip.representation} ${clip.seasonEpisode} ${clip.curatorNote}`
       );
       if (!haystack.includes(query)) {
         return false;

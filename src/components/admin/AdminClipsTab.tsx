@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FolderSync,
+  Languages,
   Loader2,
   Pencil,
   Plus,
@@ -17,6 +18,9 @@ import {
   createClip,
   deleteClip,
   extractDriveFolderViaServer,
+  fetchClipById,
+  formatFirestoreWriteError,
+  syncOriginalTitlesToFirestore,
   updateClip,
 } from '../../services/catalogService';
 import { ClipItem, DriveCheckResult, DriveFolderEntry, EndingType, ProductionType } from '../../types';
@@ -33,12 +37,17 @@ import {
   clipHasDriveFolders,
   collectClipFolderIds,
 } from '../../utils/driveToEpisodes';
+import {
+  fetchOriginalTitleOnline,
+  shouldShowSeparateOriginalTitle,
+} from '../../utils/originalTitles';
 import { parseVideoLink } from '../../utils/videoParser';
 import { PosterUploadField } from './PosterUploadField';
 import { SeriesEpisodesEditor } from './SeriesEpisodesEditor';
 
 const EMPTY_FORM: ClipInput = {
   title: '',
+  originalTitle: '',
   productionType: 'filme',
   seasonEpisode: '',
   videoUrl: '',
@@ -86,6 +95,17 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [fetchingOriginalTitle, setFetchingOriginalTitle] = useState(false);
+  const [originalTitleFeedback, setOriginalTitleFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [syncingOriginalTitles, setSyncingOriginalTitles] = useState(false);
+  const [syncOriginalProgress, setSyncOriginalProgress] = useState<string | null>(null);
+  const [syncOriginalFeedback, setSyncOriginalFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const loadedEditRef = useRef<string | null>(null);
 
   const subUrl = form.videoUrlSubtitled || '';
@@ -129,9 +149,11 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
     setEditingId(clip.id);
     setDriveChecks({ subtitled: null, dubbed: null });
     setFeedback(null);
+    setOriginalTitleFeedback(null);
     const hasSplitLinks = Boolean(clip.videoUrlSubtitled?.trim() || clip.videoUrlDubbed?.trim());
     setForm({
       title: clip.title,
+      originalTitle: clip.originalTitle || '',
       productionType: clip.productionType,
       seasonEpisode: clip.seasonEpisode,
       videoUrl: clip.videoUrl,
@@ -155,6 +177,13 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
       contentWarning: clip.contentWarning || 'none',
       contentWarningNote: clip.contentWarningNote || '',
     });
+    if (!clip.posterUrl) {
+      fetchClipById(clip.id).then((fresh) => {
+        if (fresh?.posterUrl) {
+          setForm((prev) => (prev.posterUrl ? prev : { ...prev, posterUrl: fresh.posterUrl }));
+        }
+      });
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -171,6 +200,65 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
     setEditingId(null);
     setForm(EMPTY_FORM);
     setDriveChecks({ subtitled: null, dubbed: null });
+    setOriginalTitleFeedback(null);
+  };
+
+  const handleFetchOriginalTitle = async () => {
+    setOriginalTitleFeedback(null);
+    setFetchingOriginalTitle(true);
+    try {
+      const res = await fetchOriginalTitleOnline({
+        title: form.title,
+        year: form.year,
+        productionType: form.productionType,
+        id: editingId || undefined,
+      });
+      if (res.status === 'found' && res.originalTitle) {
+        setForm((prev) => ({ ...prev, originalTitle: res.originalTitle }));
+        setOriginalTitleFeedback({ type: 'success', text: res.message });
+      } else {
+        setOriginalTitleFeedback({ type: 'error', text: res.message });
+      }
+    } catch {
+      setOriginalTitleFeedback({
+        type: 'error',
+        text: 'Não foi possível buscar o título original agora. Você pode digitar manualmente.',
+      });
+    } finally {
+      setFetchingOriginalTitle(false);
+    }
+  };
+
+  const handleSyncOriginalTitles = async () => {
+    if (clips.length === 0 || syncingOriginalTitles) return;
+    setSyncingOriginalTitles(true);
+    setSyncOriginalFeedback(null);
+    setSyncOriginalProgress('Preparando títulos originais...');
+    try {
+      const res = await syncOriginalTitlesToFirestore(clips, (current, total, title) => {
+        setSyncOriginalProgress(`Salvando ${current}/${total}: ${title}`);
+      });
+      await refreshCatalog();
+      if (res.failed === 0) {
+        setSyncOriginalFeedback({
+          type: 'success',
+          text: `${res.updated} título(s) original(is) salvo(s) no banco de dados.`,
+        });
+      } else {
+        setSyncOriginalFeedback({
+          type: res.updated > 0 ? 'success' : 'error',
+          text: `${res.updated} salvo(s) · ${res.failed} falha(s). ${res.errorSample || 'Confira se as regras atualizadas já foram publicadas no Firebase Console.'}`,
+        });
+      }
+    } catch {
+      setSyncOriginalFeedback({
+        type: 'error',
+        text: 'Não foi possível salvar os títulos originais no banco agora.',
+      });
+    } finally {
+      setSyncingOriginalTitles(false);
+      setSyncOriginalProgress(null);
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -245,7 +333,8 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
         isDemo: false,
       };
       if (editingId) {
-        await updateClip(editingId, payload);
+        const existingClip = clips.find((c) => c.id === editingId) || null;
+        await updateClip(editingId, payload, existingClip);
         setFeedback({ type: 'success', text: 'Título atualizado com sucesso.' });
       } else {
         await createClip(payload, user.uid);
@@ -253,10 +342,13 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
       }
       resetForm();
       await refreshCatalog();
-    } catch {
+    } catch (err) {
       setFeedback({
         type: 'error',
-        text: 'Erro ao salvar no banco de dados. Confira as permissões e os campos preenchidos.',
+        text: formatFirestoreWriteError(
+          err,
+          'Erro ao salvar no banco de dados. Confira as permissões e os campos preenchidos.'
+        ),
       });
     } finally {
       setSaving(false);
@@ -395,7 +487,7 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
         }
 
         try {
-          await updateClip(clip.id, conversion.input);
+          await updateClip(clip.id, conversion.input, clip);
           convertedCount += 1;
         } catch {
           failedCount += 1;
@@ -486,6 +578,54 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
               placeholder="Ex.: Retrato de Uma Jovem em Chamas"
               className="w-full h-11 px-3.5 bg-[#060d1c] border border-white/15 rounded-md text-sm text-[#f0f5fc] focus:outline-none focus:border-[#3b82f6]"
             />
+
+            <div className="mt-3">
+              <label
+                htmlFor="clip-original-title"
+                className="block text-xs font-medium text-[#c5d4e8] mb-1.5"
+              >
+                Título original (opcional)
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="clip-original-title"
+                  type="text"
+                  maxLength={160}
+                  value={form.originalTitle || ''}
+                  onChange={(e) => {
+                    setForm({ ...form, originalTitle: e.target.value });
+                    if (originalTitleFeedback) setOriginalTitleFeedback(null);
+                  }}
+                  placeholder="Ex.: Portrait de la jeune fille en feu"
+                  className="flex-1 h-11 px-3.5 bg-[#060d1c] border border-white/15 rounded-md text-sm text-[#f0f5fc] focus:outline-none focus:border-[#3b82f6]"
+                />
+                <button
+                  type="button"
+                  onClick={handleFetchOriginalTitle}
+                  disabled={fetchingOriginalTitle || !form.title.trim()}
+                  className="inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-md border border-white/15 bg-white/[0.06] text-xs font-semibold text-[#e2ebf7] hover:bg-white/[0.12] hover:text-white disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {fetchingOriginalTitle ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Languages className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  {fetchingOriginalTitle ? 'Buscando...' : 'Buscar original'}
+                </button>
+              </div>
+              {originalTitleFeedback && (
+                <p
+                  role="status"
+                  className={`mt-1.5 text-xs ${
+                    originalTitleFeedback.type === 'success'
+                      ? 'text-emerald-300'
+                      : 'text-[#f5d0de]'
+                  }`}
+                >
+                  {originalTitleFeedback.text}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -928,7 +1068,42 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
           <h3 className="font-serif text-2xl text-[#f4f7fb]">
             Filmes e séries cadastrados ({clips.length})
           </h3>
+          {clips.length > 0 && (
+            <button
+              type="button"
+              onClick={handleSyncOriginalTitles}
+              disabled={syncingOriginalTitles}
+              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border border-white/15 bg-white/[0.06] text-[#e2ebf7] hover:bg-white/[0.12] hover:text-white disabled:opacity-60 transition-colors whitespace-nowrap"
+            >
+              {syncingOriginalTitles ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Languages className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              {syncingOriginalTitles
+                ? syncOriginalProgress || 'Salvando...'
+                : 'Salvar títulos originais no banco'}
+            </button>
+          )}
         </div>
+
+        {syncOriginalFeedback && (
+          <div
+            role="status"
+            className={`rounded-xl border px-3.5 py-2.5 text-xs flex items-start gap-2 ${
+              syncOriginalFeedback.type === 'success'
+                ? 'border-emerald-500/35 bg-emerald-950/25 text-emerald-200'
+                : 'border-[#e879a9]/40 bg-[#1e1218] text-[#f5d0de]'
+            }`}
+          >
+            {syncOriginalFeedback.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            )}
+            <span>{syncOriginalFeedback.text}</span>
+          </div>
+        )}
 
         {(folderClips.length > 0 || batchFeedback) && (
           <div className="rounded-2xl border border-sky-300/25 bg-[#0b1b33]/70 p-4 space-y-3">
@@ -999,6 +1174,11 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
                 <p className="font-serif text-xl text-[#f4f7fb] truncate">
                   {clip.title}
                 </p>
+                {shouldShowSeparateOriginalTitle(clip.title, clip.originalTitle) && (
+                  <p className="text-xs italic text-[#8fa4c2] truncate">
+                    Original: {clip.originalTitle}
+                  </p>
+                )}
                 <p className="text-xs text-[#9db0cb] mt-0.5 break-words sm:truncate">
                   {clip.productionType === 'serie' ? 'Série' : 'Filme'}
                   {clip.seasonEpisode ? ` · ${clip.seasonEpisode}` : ''}

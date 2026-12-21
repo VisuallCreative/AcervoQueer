@@ -5,6 +5,7 @@ import { useCatalog } from '../context/CatalogContext';
 import { useLibrary } from '../context/LibraryContext';
 import { hasContentWarning } from '../utils/contentWarning';
 import { searchCatalogFuzzy } from '../utils/fuzzySearch';
+import { shouldShowSeparateOriginalTitle } from '../utils/originalTitles';
 import { PosterImage } from './PosterImage';
 import { SuggestTitleForm } from './SuggestTitleForm';
 
@@ -236,6 +237,9 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                             {clip.title}
                           </p>
                           <p className="text-xs text-[#9db0cb] truncate">
+                            {shouldShowSeparateOriginalTitle(clip.title, clip.originalTitle)
+                              ? `${clip.originalTitle} · `
+                              : ''}
                             {clip.productionType === 'serie' ? 'Série' : 'Filme'}
                             {clip.year ? ` · ${clip.year}` : ''}
                             {clip.characters ? ` · ${clip.characters}` : ''}
@@ -321,6 +325,9 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                             {clip.title}
                           </p>
                           <p className="text-xs text-[#9db0cb] truncate">
+                            {shouldShowSeparateOriginalTitle(clip.title, clip.originalTitle)
+                              ? `${clip.originalTitle} · `
+                              : ''}
                             {clip.productionType === 'serie' ? 'Série' : 'Filme'}
                             {clip.year ? ` · ${clip.year}` : ''}
                           </p>

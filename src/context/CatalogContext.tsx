@@ -33,6 +33,7 @@ import {
   loadCatalogCache,
   saveCatalogCache,
 } from '../utils/catalogCache';
+import { resolveOriginalTitle } from '../utils/originalTitles';
 import {
   addWatchEntry,
   clearWatchHistory as clearLocalWatchHistory,
@@ -74,7 +75,12 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   const initialCacheRef = useRef(loadCatalogCache());
   const initialCache = initialCacheRef.current;
 
-  const [clips, setClips] = useState<ClipItem[]>(() => initialCache?.clips ?? []);
+  const [clips, setClips] = useState<ClipItem[]>(() =>
+    (initialCache?.clips ?? []).map((clip) => ({
+      ...clip,
+      originalTitle: resolveOriginalTitle(clip),
+    }))
+  );
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>(
     () => initialCache?.recommendations ?? []
   );
@@ -166,7 +172,12 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
       testConnection();
     }
     const cached = initialCacheRef.current;
-    if (cached && cached.clips.length > 0 && isCacheFresh(cached.savedAtMs)) {
+    if (
+      cached &&
+      cached.clips.length > 0 &&
+      !cached.postersStripped &&
+      isCacheFresh(cached.savedAtMs)
+    ) {
       return;
     }
     fetchAndCacheCatalog(!cached || cached.clips.length === 0);

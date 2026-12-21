@@ -254,7 +254,8 @@ function searchCollection<T extends { title: string; createdAtMs: number }>(
   items: T[],
   query: string,
   getSecondary: (item: T) => string,
-  maxSimilar: number
+  maxSimilar: number,
+  getAlternateTitle?: (item: T) => string
 ): {
   exact: SearchEntryResult<T>[];
   similar: SearchEntryResult<T>[];
@@ -267,7 +268,19 @@ function searchCollection<T extends { title: string; createdAtMs: number }>(
   const similar: SearchEntryResult<T>[] = [];
 
   for (const item of items) {
-    const match = scoreTextMatch(query, item.title, getSecondary(item));
+    const secondary = getSecondary(item);
+    let match = scoreTextMatch(query, item.title, secondary);
+    const altTitle = getAlternateTitle?.(item)?.trim();
+    if (altTitle && normalizeSearchText(altTitle) !== normalizeSearchText(item.title)) {
+      const altMatch = scoreTextMatch(query, altTitle, secondary);
+      if (
+        (altMatch.kind === 'exact' && match.kind !== 'exact') ||
+        (altMatch.kind === match.kind && altMatch.score > match.score) ||
+        (altMatch.kind === 'similar' && match.kind === 'none')
+      ) {
+        match = altMatch;
+      }
+    }
     if (match.kind === 'exact') {
       exact.push({ item, score: match.score, kind: 'exact' });
     } else if (match.kind === 'similar') {
@@ -294,8 +307,9 @@ export function searchCatalogFuzzy(
     clips,
     rawQuery,
     (clip) =>
-      `${clip.characters} ${clip.description} ${clip.representation} ${clip.seasonEpisode} ${clip.curatorNote} ${clip.year}`,
-    maxSimilar
+      `${clip.originalTitle || ''} ${clip.characters} ${clip.description} ${clip.representation} ${clip.seasonEpisode} ${clip.curatorNote} ${clip.year}`,
+    maxSimilar,
+    (clip) => clip.originalTitle || ''
   );
   const recResults = searchCollection(
     recommendations,
@@ -320,7 +334,8 @@ export function findSimilarClips(
   return searchCollection(
     clips,
     rawQuery,
-    (clip) => `${clip.characters} ${clip.representation} ${clip.year}`,
-    limit
+    (clip) => `${clip.originalTitle || ''} ${clip.characters} ${clip.representation} ${clip.year}`,
+    limit,
+    (clip) => clip.originalTitle || ''
   ).similar;
 }
