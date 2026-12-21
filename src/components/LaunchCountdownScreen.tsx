@@ -197,7 +197,7 @@ export function LaunchCountdownScreen({
             )}
 
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-              {onPreviewCutscene && (
+              {isAdmin && onPreviewCutscene && (
                 <button
                   type="button"
                   onClick={onPreviewCutscene}

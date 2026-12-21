@@ -139,7 +139,7 @@ export function LaunchGate({ children }: LaunchGateProps) {
     <LaunchCountdownScreen
       parts={parts}
       onExitPreview={isAdmin ? () => setPreviewingCountdown(false) : undefined}
-      onPreviewCutscene={() => setCutsceneMode('preview')}
+      onPreviewCutscene={isAdmin ? () => setCutsceneMode('preview') : undefined}
     />
   );
 }
