@@ -5,12 +5,13 @@ import { AdminCategoriesTab } from '../components/admin/AdminCategoriesTab';
 import { AdminClipsTab } from '../components/admin/AdminClipsTab';
 import { AdminNotificationsTab } from '../components/admin/AdminNotificationsTab';
 import { AdminRecsTab } from '../components/admin/AdminRecsTab';
+import { AdminReportsTab } from '../components/admin/AdminReportsTab';
 import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
 import { AdminSuggestionsTab } from '../components/admin/AdminSuggestionsTab';
 import { useCatalog } from '../context/CatalogContext';
 import { formatAuthErrorMessage } from '../utils/authErrors';
 
-type AdminTab = 'clips' | 'recs' | 'categories' | 'suggestions' | 'notifications' | 'settings';
+type AdminTab = 'clips' | 'recs' | 'categories' | 'suggestions' | 'reports' | 'notifications' | 'settings';
 
 export function AdminPage() {
   const [searchParams] = useSearchParams();
@@ -29,6 +30,7 @@ export function AdminPage() {
     if (requestedTab === 'categorias') setActiveTab('categories');
     else if (requestedTab === 'recomendacoes') setActiveTab('recs');
     else if (requestedTab === 'sugestoes') setActiveTab('suggestions');
+    else if (requestedTab === 'reportes') setActiveTab('reports');
     else if (requestedTab === 'notificacoes') setActiveTab('notifications');
     else if (requestedTab === 'configuracoes') setActiveTab('settings');
     else if (requestedTab === 'titulos') setActiveTab('clips');
@@ -146,6 +148,7 @@ export function AdminPage() {
             { id: 'recs', label: 'Recomendações' },
             { id: 'categories', label: 'Categorias' },
             { id: 'suggestions', label: 'Sugestões' },
+            { id: 'reports', label: 'Reportes' },
             { id: 'notifications', label: 'Notificações' },
             { id: 'settings', label: 'Destaques e canais' },
           ] as const
@@ -172,6 +175,7 @@ export function AdminPage() {
         {activeTab === 'recs' && <AdminRecsTab />}
         {activeTab === 'categories' && <AdminCategoriesTab />}
         {activeTab === 'suggestions' && <AdminSuggestionsTab />}
+        {activeTab === 'reports' && <AdminReportsTab />}
         {activeTab === 'notifications' && <AdminNotificationsTab />}
         {activeTab === 'settings' && <AdminSettingsTab />}
       </div>

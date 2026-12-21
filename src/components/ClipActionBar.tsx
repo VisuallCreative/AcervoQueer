@@ -12,13 +12,22 @@ import {
 } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
 import { useLibrary } from '../context/LibraryContext';
+import { ProductionType } from '../types';
+import { ReportVideoButton } from './ReportVideoButton';
 
 interface ClipActionBarProps {
   clipId: string;
   clipTitle: string;
+  productionType?: ProductionType;
+  episodeLabel?: string;
 }
 
-export function ClipActionBar({ clipId, clipTitle }: ClipActionBarProps) {
+export function ClipActionBar({
+  clipId,
+  clipTitle,
+  productionType = 'filme',
+  episodeLabel = '',
+}: ClipActionBarProps) {
   const { user } = useCatalog();
   const {
     library,
@@ -167,6 +176,13 @@ export function ClipActionBar({ clipId, clipTitle }: ClipActionBarProps) {
             <ListPlus className="w-4 h-4 text-violet-300" aria-hidden="true" />
             {listsContaining > 0 ? `Em ${listsContaining} ${listsContaining === 1 ? 'lista' : 'listas'}` : 'Adicionar à lista'}
           </button>
+
+          <ReportVideoButton
+            clipId={clipId}
+            clipTitle={clipTitle}
+            productionType={productionType}
+            episodeLabel={episodeLabel}
+          />
         </div>
 
         {/* Real community rating & sync hint */}

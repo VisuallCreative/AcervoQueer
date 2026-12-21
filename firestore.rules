@@ -190,6 +190,26 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidVideoReport(data) {
+      return data.keys().hasAll([
+          'clipId', 'clipTitle', 'productionType', 'reason', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'clipId', 'clipTitle', 'productionType', 'episodeLabel', 'reason',
+          'details', 'contact', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.clipId is string && isValidId(data.clipId) &&
+        data.clipTitle is string && data.clipTitle.size() >= 1 && data.clipTitle.size() <= 160 &&
+        data.productionType in ['filme', 'serie'] &&
+        isValidOptionalString(data, 'episodeLabel', 120) &&
+        data.reason in ['wrong_video', 'no_subtitles', 'no_audio', 'not_playing', 'wrong_episode', 'other'] &&
+        isValidOptionalString(data, 'details', 500) &&
+        isValidOptionalString(data, 'contact', 120) &&
+        data.status in ['open', 'resolved'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidUserLibrary(data) {
       return data.keys().hasAll([
           'favorites', 'watchLater', 'watched', 'ratings', 'customLists',
@@ -350,6 +370,27 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
       allow delete: if isSignedIn() && isValidId(suggestionId) && isAdmin();
+    }
+
+    match /reports/{reportId} {
+      allow list: if isSignedIn() && isAdmin();
+      allow get: if isSignedIn() && isValidId(reportId) && isAdmin();
+      allow create: if isValidId(reportId) &&
+        isValidVideoReport(incoming()) &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(reportId) &&
+        isAdmin() &&
+        isValidVideoReport(incoming()) &&
+        incoming().clipId == existing().clipId &&
+        incoming().clipTitle == existing().clipTitle &&
+        incoming().productionType == existing().productionType &&
+        incoming().reason == existing().reason &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(reportId) && isAdmin();
     }
 
     match /users/{uid}/preferences/{docId} {

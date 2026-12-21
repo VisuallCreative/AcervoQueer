@@ -231,3 +231,27 @@ export interface TitleSuggestionItem {
   createdAtMs: number;
   updatedAtMs: number;
 }
+
+export type VideoReportReason =
+  | 'wrong_video'
+  | 'no_subtitles'
+  | 'no_audio'
+  | 'not_playing'
+  | 'wrong_episode'
+  | 'other';
+
+export type VideoReportStatus = 'open' | 'resolved';
+
+export interface VideoReportItem {
+  id: string;
+  clipId: string;
+  clipTitle: string;
+  productionType: ProductionType;
+  episodeLabel: string;
+  reason: VideoReportReason;
+  details: string;
+  contact: string;
+  status: VideoReportStatus;
+  createdAtMs: number;
+  updatedAtMs: number;
+}

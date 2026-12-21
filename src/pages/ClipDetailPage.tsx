@@ -18,6 +18,7 @@ import {
 import { buildSeasonSelectorItems } from '../utils/seriesSeasons';
 import { shouldShowSeparateOriginalTitle } from '../utils/originalTitles';
 import { parseVideoLink } from '../utils/videoParser';
+import { formatReportEpisodeLabel } from '../utils/videoReports';
 import {
   formatTimestamp,
   getProgressPercent,
@@ -329,7 +330,12 @@ export function ClipDetailPage() {
       </section>
 
       {/* Ações pessoais e avaliação da comunidade */}
-      <ClipActionBar clipId={clip.id} clipTitle={clip.title} />
+      <ClipActionBar
+        clipId={clip.id}
+        clipTitle={clip.title}
+        productionType={clip.productionType}
+        episodeLabel={formatReportEpisodeLabel(activeEpisode)}
+      />
 
       {/* Temporadas e episódios (quando cadastrados) */}
       {episodesList.length > 0 && (

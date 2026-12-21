@@ -39,8 +39,15 @@ import {
   TitleSuggestionItem,
   TitleSuggestionStatus,
   UserLibraryState,
+  VideoReportItem,
+  VideoReportReason,
+  VideoReportStatus,
 } from '../types';
 import { sanitizeLibraryState } from '../utils/userLibrary';
+import {
+  isValidReportReason,
+  validateVideoReportInput,
+} from '../utils/videoReports';
 import {
   ContentWarningType,
   hasContentWarning,
@@ -1268,6 +1275,100 @@ export async function deleteTitleSuggestion(suggestionId: string): Promise<void>
     await deleteDoc(doc(db, 'suggestions', suggestionId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `suggestions/${suggestionId}`);
+  }
+}
+
+export interface VideoReportInput {
+  clipId: string;
+  clipTitle: string;
+  productionType: ProductionType;
+  episodeLabel?: string;
+  reason: VideoReportReason;
+  details?: string;
+  contact?: string;
+}
+
+function mapVideoReportDoc(id: string, data: Record<string, unknown>): VideoReportItem {
+  const reason: VideoReportReason = isValidReportReason(data.reason) ? data.reason : 'other';
+  return {
+    id,
+    clipId: typeof data.clipId === 'string' ? data.clipId : '',
+    clipTitle: typeof data.clipTitle === 'string' ? data.clipTitle : '',
+    productionType: data.productionType === 'serie' ? 'serie' : 'filme',
+    episodeLabel: typeof data.episodeLabel === 'string' ? data.episodeLabel : '',
+    reason,
+    details: typeof data.details === 'string' ? data.details : '',
+    contact: typeof data.contact === 'string' ? data.contact : '',
+    status: data.status === 'resolved' ? 'resolved' : 'open',
+    createdAtMs: toMs(data.createdAt),
+    updatedAtMs: toMs(data.updatedAt),
+  };
+}
+
+export async function createVideoReport(input: VideoReportInput): Promise<string> {
+  const validated = validateVideoReportInput(input);
+  if (!validated.ok) {
+    throw new Error(validated.error);
+  }
+  const reportId = makeDocId('rep');
+  const { clipId, clipTitle, productionType, episodeLabel, reason, details, contact } = validated.data;
+
+  const payload = {
+    clipId,
+    clipTitle,
+    productionType,
+    ...(episodeLabel ? { episodeLabel } : {}),
+    reason,
+    ...(details ? { details } : {}),
+    ...(contact ? { contact } : {}),
+    status: 'open' as const,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'reports', reportId), payload);
+    return reportId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `reports/${reportId}`);
+  }
+}
+
+export async function fetchVideoReports(): Promise<VideoReportItem[]> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'reports'), limit(120))
+    ).catch((error) => {
+      handleFirestoreError(error, OperationType.LIST, 'reports');
+    });
+    return snap.docs
+      .map((d) => mapVideoReportDoc(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  } catch (error) {
+    console.warn('Could not load video reports from Firestore:', error);
+    throw error;
+  }
+}
+
+export async function updateVideoReportStatus(
+  reportId: string,
+  status: VideoReportStatus
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'reports', reportId), {
+      status: status === 'resolved' ? 'resolved' : 'open',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `reports/${reportId}`);
+  }
+}
+
+export async function deleteVideoReport(reportId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'reports', reportId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `reports/${reportId}`);
   }
 }
 

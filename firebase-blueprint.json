@@ -184,6 +184,24 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "message", "kind", "createdAt", "updatedAt"]
+    },
+    "VideoReport": {
+      "title": "VideoReport",
+      "description": "Aviso enviado por visitantes quando há problema em um vídeo (vídeo errado, sem legenda, sem áudio, etc.).",
+      "type": "object",
+      "properties": {
+        "clipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "clipTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "productionType": { "type": "string", "enum": ["filme", "serie"] },
+        "episodeLabel": { "type": "string", "maxLength": 120 },
+        "reason": { "type": "string", "enum": ["wrong_video", "no_subtitles", "no_audio", "not_playing", "wrong_episode", "other"] },
+        "details": { "type": "string", "maxLength": 500 },
+        "contact": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clipId", "clipTitle", "productionType", "reason", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -222,6 +240,10 @@
     "/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/AppNotification" },
       "description": "Comunicados e novidades editoriais (leitura pública, escrita apenas admin)."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/VideoReport" },
+      "description": "Reportes de problemas de vídeo enviados por visitantes; criação pública validada e leitura/gestão restritas a administradores."
     }
   }
 }
