@@ -11,6 +11,7 @@ export const MAX_CLIP_EPISODES = 100;
 
 export interface ConvertedClipPayload {
   title: string;
+  originalTitle?: string;
   productionType: 'filme' | 'serie';
   seasonEpisode: string;
   videoUrl: string;
@@ -25,6 +26,10 @@ export interface ConvertedClipPayload {
   year: string;
   duration: string;
   curatorNote: string;
+  country?: string;
+  endingType?: ClipItem['endingType'];
+  isUpcoming?: boolean;
+  releaseDate?: string;
   isFeatured: boolean;
   isDemo: boolean;
   contentWarning: NonNullable<ClipItem['contentWarning']>;
@@ -302,6 +307,7 @@ function baseClipInput(clip: ClipItem): ConvertedClipPayload {
   const hasSplit = Boolean(clip.videoUrlSubtitled?.trim() || clip.videoUrlDubbed?.trim());
   return {
     title: clip.title,
+    originalTitle: clip.originalTitle || '',
     productionType: clip.productionType,
     seasonEpisode: clip.seasonEpisode,
     videoUrl: clip.videoUrl,
@@ -316,11 +322,25 @@ function baseClipInput(clip: ClipItem): ConvertedClipPayload {
     year: clip.year,
     duration: clip.duration,
     curatorNote: clip.curatorNote,
+    country: clip.country || '',
+    endingType: clip.endingType || 'none',
+    isUpcoming: Boolean(clip.isUpcoming),
+    releaseDate: clip.releaseDate || '',
     isFeatured: clip.isFeatured,
     isDemo: clip.isDemo,
     contentWarning: clip.contentWarning || 'none',
     contentWarningNote: clip.contentWarningNote || '',
   };
+}
+
+function pickBestSingleMovieVideo(videos: DriveFolderEntry[]): DriveFolderEntry | null {
+  if (videos.length === 0) return null;
+  if (videos.length === 1) return videos[0];
+  const mp4 = videos.find((v) => /\.mp4$/i.test(v.name));
+  if (mp4) return mp4;
+  const webm = videos.find((v) => /\.(webm|m4v|mov)$/i.test(v.name));
+  if (webm) return webm;
+  return videos[0];
 }
 
 function resolvePairVideos(
@@ -438,24 +458,36 @@ export function buildConvertedClipInput(
         input.videoUrl = input.videoUrlSubtitled;
         extractedCount += 2;
         changed = true;
+      } else if (resolved.subVideos.length >= 1 && resolved.dubVideos.length === 0) {
+        const picked = pickBestSingleMovieVideo(resolved.subVideos)!;
+        input.videoUrlSubtitled = toDirectViewUrl(picked);
+        input.videoUrlDubbed = '';
+        input.videoUrl = input.videoUrlSubtitled;
+        extractedCount += 1;
+        changed = true;
+      } else if (resolved.dubVideos.length >= 1 && resolved.subVideos.length === 0) {
+        const picked = pickBestSingleMovieVideo(resolved.dubVideos)!;
+        input.videoUrlSubtitled = '';
+        input.videoUrlDubbed = toDirectViewUrl(picked);
+        input.videoUrl = input.videoUrlDubbed;
+        extractedCount += 1;
+        changed = true;
       } else {
         warnings.push('A pasta deste filme contém vários arquivos por subpasta; mantida como pasta.');
       }
     } else {
-      if (resolved.subFolderId && resolved.subVideos.length === 1) {
-        input.videoUrlSubtitled = toDirectViewUrl(resolved.subVideos[0]);
+      if (resolved.subFolderId && resolved.subVideos.length >= 1) {
+        const picked = pickBestSingleMovieVideo(resolved.subVideos)!;
+        input.videoUrlSubtitled = toDirectViewUrl(picked);
         extractedCount += 1;
         changed = true;
-      } else if (resolved.subFolderId && resolved.subVideos.length > 1) {
-        warnings.push('A pasta Legendado deste filme tem mais de 1 vídeo; mantida como pasta.');
       }
 
-      if (resolved.dubFolderId && resolved.dubVideos.length === 1) {
-        input.videoUrlDubbed = toDirectViewUrl(resolved.dubVideos[0]);
+      if (resolved.dubFolderId && resolved.dubVideos.length >= 1) {
+        const picked = pickBestSingleMovieVideo(resolved.dubVideos)!;
+        input.videoUrlDubbed = toDirectViewUrl(picked);
         extractedCount += 1;
         changed = true;
-      } else if (resolved.dubFolderId && resolved.dubVideos.length > 1) {
-        warnings.push('A pasta Dublado deste filme tem mais de 1 vídeo; mantida como pasta.');
       }
 
       if (changed) {

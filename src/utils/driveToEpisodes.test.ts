@@ -262,3 +262,44 @@ test('buildConvertedClipInput handles identical sub/dub folder IDs and avoids du
   assert.equal(clipHasDriveFolders(tdRes.input), false);
 });
 
+test('buildConvertedClipInput converts single-file duplicate movie folders and prefers mp4 mirror files', () => {
+  const sameSingle = makeClip({
+    title: 'Entre Garotos',
+    productionType: 'filme',
+    originalTitle: 'Riley',
+    videoUrlSubtitled: 'https://drive.google.com/drive/folders/1SameSingleFile1234',
+    videoUrlDubbed: 'https://drive.google.com/drive/folders/1SameSingleFile1234',
+  });
+  const singleRes = buildConvertedClipInput(
+    sameSingle,
+    new Map([['1SameSingleFile1234', [makeVideo('1riley_mp4_001', 'Riley.2023.mp4')]]])
+  );
+  assert.equal(singleRes.changed, true);
+  assert.equal(singleRes.input.videoUrlSubtitled, 'https://drive.google.com/file/d/1riley_mp4_001/view');
+  assert.equal(singleRes.input.videoUrlDubbed, '');
+  assert.equal(singleRes.input.originalTitle, 'Riley');
+  assert.equal(clipHasDriveFolders(singleRes.input), false);
+
+  const mirrorMovie = makeClip({
+    title: 'Close',
+    productionType: 'filme',
+    videoUrlSubtitled: 'https://drive.google.com/drive/folders/1CloseFolder123456',
+    videoUrlDubbed: 'https://drive.google.com/file/d/1CloseDubDirect001/view',
+  });
+  const mirrorRes = buildConvertedClipInput(
+    mirrorMovie,
+    new Map([
+      [
+        '1CloseFolder123456',
+        [
+          makeVideo('1close_avi_001', 'Close.avi', 'Player 2'),
+          makeVideo('1close_mp4_001', 'Close.mp4', 'Player 1'),
+        ],
+      ],
+    ])
+  );
+  assert.equal(mirrorRes.changed, true);
+  assert.equal(mirrorRes.input.videoUrlSubtitled, 'https://drive.google.com/file/d/1close_mp4_001/view');
+  assert.equal(mirrorRes.input.videoUrlDubbed, 'https://drive.google.com/file/d/1CloseDubDirect001/view');
+  assert.equal(clipHasDriveFolders(mirrorRes.input), false);
+});
