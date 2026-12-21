@@ -288,7 +288,7 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
         if (outcome.status === 'unavailable') {
           setFeedback({
             type: 'error',
-            text: 'Use este botão dentro do preview do AI Studio para puxar os vídeos da pasta automaticamente.',
+            text: 'Esta pasta nova ainda não foi indexada no site. Para o player escuro abrir imediatamente, cole o link direto do vídeo (ou adicione os episódios separados logo abaixo).',
           });
           return;
         }
@@ -354,7 +354,7 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
     } catch {
       setFeedback({
         type: 'error',
-        text: 'Erro ao ler a pasta do Google Drive. Tente novamente dentro do preview do AI Studio.',
+        text: 'Não foi possível ler os vídeos desta pasta agora. Cole os links diretos dos episódios logo abaixo.',
       });
     } finally {
       setPullingFormFolders(false);
@@ -382,11 +382,8 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
           if (sharedFolderCache.has(folderId)) continue;
           const outcome = await extractDriveFolderViaServer(folderId);
           if (outcome.status === 'unavailable') {
-            setBatchFeedback({
-              type: 'error',
-              text: 'Use este botão dentro do preview do AI Studio para puxar os vídeos da pasta automaticamente.',
-            });
-            return;
+            sharedFolderCache.set(folderId, []);
+            continue;
           }
           sharedFolderCache.set(folderId, outcome.result.videos || []);
         }
@@ -409,12 +406,14 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
 
       const parts: string[] = [];
       if (convertedCount > 0) parts.push(`${convertedCount} título(s) convertido(s) para links diretos`);
-      if (skippedCount > 0) parts.push(`${skippedCount} mantido(s) como pasta`);
+      if (skippedCount > 0) parts.push(`${skippedCount} pasta(s) nova(s) mantida(s)`);
       if (failedCount > 0) parts.push(`${failedCount} erro(s) ao salvar`);
 
       setBatchFeedback({
         type: convertedCount > 0 ? 'success' : 'error',
-        text: parts.join(' · ') || 'Nenhum título precisou ser convertido.',
+        text:
+          parts.join(' · ') ||
+          'Nenhum título precisou ser convertido.',
       });
     } catch {
       setBatchFeedback({
@@ -634,7 +633,7 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
           {formHasFolders && (
             <div className="rounded-xl border border-sky-300/25 bg-[#0b1b33]/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs text-[#cbd9ec] leading-relaxed">
-                Detectamos pasta do Google Drive neste título. Puxe os links diretos para o player escuro funcionar em <span className="font-medium text-white">acervoqueer.site</span> sem depender de API.
+                Detectamos pasta do Google Drive neste título. Puxe os links diretos para abrir no player escuro em <span className="font-medium text-white">acervoqueer.site</span>.
               </p>
               <button
                 type="button"
@@ -940,7 +939,7 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
                     {folderClips.length} título(s) ainda usam pasta do Google Drive
                   </p>
                   <p className="text-xs text-[#9db0cb] leading-relaxed">
-                    Converta para links diretos uma única vez aqui no AI Studio para exibir o player escuro em acervoqueer.site (sem API nem plano pago).
+                    Converta os títulos com pasta já indexada para links diretos aqui mesmo no painel para exibir o player escuro em acervoqueer.site.
                   </p>
                 </div>
                 <button

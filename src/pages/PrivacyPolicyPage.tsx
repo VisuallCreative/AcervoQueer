@@ -70,7 +70,7 @@ export function PrivacyPolicyPage() {
           <section className="space-y-3 text-sm sm:text-base text-[#cddbed] leading-relaxed">
             <h2 className="font-serif text-2xl text-[#f4f7fb]">4. Serviços e reprodutores de terceiros</h2>
             <p>
-              O Acervo Queer atua como curadoria e incorpora links públicos e autorizados hospedados por serviços externos, como <strong className="text-white">Google Drive</strong>, <strong className="text-white">YouTube</strong>, <strong className="text-white">Vimeo</strong> e sites de terceiros, além de usar a infraestrutura do <strong className="text-white">Google Firebase</strong> para autenticação e armazenamento de catálogo.
+              O Acervo Queer atua como curadoria e incorpora links públicos e autorizados hospedados por serviços externos de vídeo, como <strong className="text-white">YouTube</strong>, <strong className="text-white">Vimeo</strong> e servidores de terceiros, além de usar a infraestrutura do <strong className="text-white">Google Firebase</strong> para autenticação e armazenamento de catálogo.
             </p>
             <p>
               Ao reproduzir um vídeo incorporado ou abrir um link externo, esses serviços podem coletar dados técnicos (como endereço IP, idioma e tipo de navegador) e aplicar suas próprias políticas de privacidade e cookies.

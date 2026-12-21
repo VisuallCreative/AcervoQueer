@@ -700,42 +700,91 @@ export async function extractDriveFolderViaServer(
       result: buildDriveFolderFallbackResult(
         cleanId,
         'not_found',
-        'ID da pasta do Google Drive inválido.'
+        'ID da pasta inválido.'
       ),
     };
   }
 
-  if (serverFolderApiAvailable === false) {
-    return { status: 'unavailable' };
+  if (serverFolderApiAvailable !== false) {
+    try {
+      const response = await fetch(
+        `/api/drive/folder-items?folderId=${encodeURIComponent(cleanId)}`
+      );
+      if (response.ok && isJsonContentType(response.headers.get('content-type'))) {
+        serverFolderApiAvailable = true;
+        const payload = (await response.json()) as DriveFolderItemsResult;
+        cacheFolderResult(cleanId, payload);
+        return { status: 'ok', result: payload };
+      }
+      serverFolderApiAvailable = false;
+    } catch {
+      serverFolderApiAvailable = false;
+    }
   }
 
-  try {
-    const response = await fetch(
-      `/api/drive/folder-items?folderId=${encodeURIComponent(cleanId)}`
-    );
-    if (!response.ok || !isJsonContentType(response.headers.get('content-type'))) {
-      serverFolderApiAvailable = false;
-      return { status: 'unavailable' };
-    }
-    serverFolderApiAvailable = true;
-    const payload = (await response.json()) as DriveFolderItemsResult;
-    cacheFolderResult(cleanId, payload);
-    return { status: 'ok', result: payload };
-  } catch {
-    serverFolderApiAvailable = false;
-    return { status: 'unavailable' };
+  // Fallback estático para acervoqueer.site (sem servidor Express):
+  // permite puxar vídeos de pastas já indexadas direto no site.
+  const staticCache = await loadStaticDriveFolderCache();
+  const staticEntry = staticCache[cleanId];
+  if (
+    staticEntry &&
+    staticEntry.status === 'ok' &&
+    Array.isArray(staticEntry.videos) &&
+    staticEntry.videos.length > 0
+  ) {
+    cacheFolderResult(cleanId, staticEntry);
+    return { status: 'ok', result: staticEntry };
   }
+
+  return { status: 'unavailable' };
+}
+
+async function checkDriveLinkLocally(url: string): Promise<DriveCheckResult> {
+  const parsed = parseVideoLink(url);
+  if (!parsed.isValid) {
+    return {
+      status: 'invalid_link',
+      fileId: null,
+      embedUrl: null,
+      contentType: null,
+      message: parsed.errorMessage || 'Link inválido. Confira o endereço informado.',
+    };
+  }
+
+  if (parsed.isFolder && parsed.driveFileId) {
+    const staticCache = await loadStaticDriveFolderCache();
+    const cached = staticCache[parsed.driveFileId];
+    if (cached && cached.status === 'ok' && Array.isArray(cached.videos) && cached.videos.length > 0) {
+      return {
+        status: 'accessible',
+        fileId: parsed.driveFileId,
+        embedUrl: parsed.embedUrl,
+        contentType: 'folder',
+        message: `Pasta válida! ${cached.videos.length} vídeo(s) prontos para o player do site.`,
+      };
+    }
+    return {
+      status: 'accessible',
+      fileId: parsed.driveFileId,
+      embedUrl: parsed.embedUrl,
+      contentType: 'folder',
+      message:
+        'Formato de pasta válido! Se for uma pasta nova, cole o link direto do vídeo ou adicione os episódios separados abaixo para tocar no player do site.',
+    };
+  }
+
+  return {
+    status: 'accessible',
+    fileId: parsed.driveFileId,
+    embedUrl: parsed.embedUrl,
+    contentType: 'video',
+    message: 'Link válido e pronto para reprodução no player do site.',
+  };
 }
 
 export async function checkDriveLinkPermission(url: string): Promise<DriveCheckResult> {
   if (serverFolderApiAvailable === false) {
-    return {
-      status: 'unknown',
-      fileId: null,
-      embedUrl: null,
-      contentType: null,
-      message: 'Não foi possível contatar o verificador do Google Drive agora.',
-    };
+    return checkDriveLinkLocally(url);
   }
   try {
     const response = await fetch('/api/drive/check', {
@@ -745,24 +794,15 @@ export async function checkDriveLinkPermission(url: string): Promise<DriveCheckR
     });
 
     if (!response.ok || !isJsonContentType(response.headers.get('content-type'))) {
-      return {
-        status: 'unknown',
-        fileId: null,
-        embedUrl: null,
-        contentType: null,
-        message: 'Não foi possível contatar o verificador do Google Drive agora.',
-      };
+      serverFolderApiAvailable = false;
+      return checkDriveLinkLocally(url);
     }
 
+    serverFolderApiAvailable = true;
     return (await response.json()) as DriveCheckResult;
   } catch {
-    return {
-      status: 'unknown',
-      fileId: null,
-      embedUrl: null,
-      contentType: null,
-      message: 'Não foi possível contatar o verificador do Google Drive agora.',
-    };
+    serverFolderApiAvailable = false;
+    return checkDriveLinkLocally(url);
   }
 }
 
@@ -775,7 +815,7 @@ export async function fetchDriveFolderItems(
     return buildDriveFolderFallbackResult(
       cleanId,
       'not_found',
-      'ID da pasta do Google Drive inválido.'
+      'ID da pasta inválido.'
     );
   }
 
@@ -791,20 +831,10 @@ export async function fetchDriveFolderItems(
     return serverOutcome.result;
   }
 
-  // On static hosts without /api routes (acervoqueer.site / Firebase Hosting / GitHub Pages),
-  // use the pre-resolved static manifest so every known Drive folder opens in the dark player
-  // instantly with zero API key, zero CORS, and zero 403 errors.
-  const staticCache = await loadStaticDriveFolderCache();
-  const staticEntry = staticCache[cleanId];
-  if (staticEntry && staticEntry.status === 'ok' && Array.isArray(staticEntry.videos) && staticEntry.videos.length > 0) {
-    cacheFolderResult(cleanId, staticEntry);
-    return staticEntry;
-  }
-
   return buildDriveFolderFallbackResult(
     cleanId,
     'unknown',
-    'Exibindo pasta incorporada do Google Drive.'
+    'Exibindo lista de episódios.'
   );
 }
 

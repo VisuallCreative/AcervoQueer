@@ -92,7 +92,7 @@ export function CookiesPolicyPage() {
                   <span className="text-[11px] font-medium text-[#cbd9ec]">Opcional</span>
                 </div>
                 <p className="text-xs sm:text-sm text-[#9db0cb] leading-relaxed">
-                  Ao assistir a um filme ou série incorporado do Google Drive, YouTube ou Vimeo, esses provedores podem definir os próprios cookies técnicos para reprodução, controle de qualidade e proteção contra abuso. Não utilizamos cookies próprios de publicidade invasiva.
+                  Ao assistir a um filme ou série incorporado por reprodutores externos (como YouTube, Vimeo ou servidores de vídeo autorizados), esses provedores podem definir os próprios cookies técnicos para reprodução, controle de qualidade e proteção contra abuso. Não utilizamos cookies próprios de publicidade invasiva.
                 </p>
               </div>
             </div>

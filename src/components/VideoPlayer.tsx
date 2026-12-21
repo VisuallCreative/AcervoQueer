@@ -418,7 +418,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
       </div>
     ) : null;
 
-  const loadingBackdrop = (label: string, viewUrl?: string) => (
+  const loadingBackdrop = (label: string) => (
     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center overflow-hidden bg-[#060f20] px-6 text-center">
       {posterUrl && (
         <img
@@ -453,17 +453,6 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
               Recarregar
             </button>
-            {viewUrl && (
-              <a
-                href={viewUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#f4f7fb] text-[#050811] hover:bg-white transition-colors"
-              >
-                Abrir no Drive
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              </a>
-            )}
           </div>
         )}
       </div>
@@ -528,7 +517,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
         {audioSwitcher && <div className="flex flex-wrap items-center gap-2">{audioSwitcher}</div>}
         <div className="glass-panel rounded-3xl overflow-hidden">
           <div className="relative aspect-video w-full">
-            {loadingBackdrop('Buscando episódios na pasta...', parsed.normalizedUrl)}
+            {loadingBackdrop('Buscando episódios...')}
           </div>
         </div>
       </div>
@@ -551,7 +540,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
           >
             <ShieldAlert className="w-5 h-5 text-[#e879a9] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="text-sm">
-              <p className="font-medium text-[#f4f7fb]">Aviso de acesso à pasta no Google Drive</p>
+              <p className="font-medium text-[#f4f7fb]">Aviso de reprodução</p>
               <p className="text-[#cddbed] mt-0.5 leading-relaxed">{driveStatus.message}</p>
             </div>
           </div>
@@ -562,7 +551,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
             <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-[#f4f7fb] min-w-0">
               <Folder className="w-4 h-4 text-[#38bdf8] shrink-0" aria-hidden="true" />
               <span className="truncate">
-                Pasta no Google Drive{activeOption ? ` · ${activeOption.label}` : ''}
+                Episódios disponíveis{activeOption ? ` · ${activeOption.label}` : ''}
               </span>
             </div>
 
@@ -609,25 +598,16 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                   Grade
                 </button>
               </div>
-              <a
-                href={parsed.normalizedUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-sky-200/20 bg-white/[0.06] text-[#cbd9ec] hover:text-white hover:bg-white/[0.12] transition-colors whitespace-nowrap"
-              >
-                Abrir no Drive
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              </a>
             </div>
           </div>
 
           <div className="relative h-[460px] sm:h-[520px] w-full bg-white">
-            {!iframeLoaded && loadingBackdrop('Carregando pasta...', parsed.normalizedUrl)}
+            {!iframeLoaded && loadingBackdrop('Carregando episódios...')}
             <iframe
               key={`${clip.id}-${activeOption?.id ?? 'default'}-folder-${folderView}-${reloadKey}`}
               src={folderEmbedUrl}
-              title={`Pasta de episódios: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}`}
-              sandbox="allow-scripts allow-same-origin allow-popups"
+              title={`Lista de episódios: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}`}
+              sandbox="allow-scripts allow-same-origin"
               onLoad={() => setIframeLoaded(true)}
               className="w-full h-full border-0 bg-white"
             />
@@ -635,31 +615,21 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
         </div>
 
         <p className="text-xs text-[#9db0cb] leading-relaxed px-1">
-          Toque em um arquivo acima para assistir ou{' '}
-          <a
-            href={parsed.normalizedUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#f4f7fb] underline underline-offset-4 hover:text-[#7dd3fc] transition-colors"
-          >
-            abra a pasta completa no Google Drive
-          </a>
-          .
+          Toque em um episódio acima para assistir.
         </p>
       </div>
     );
   }
 
   const effectiveEmbedUrl = activeFolderVideo ? activeFolderVideo.embedUrl : parsed.embedUrl;
-  const effectiveViewUrl = activeFolderVideo ? activeFolderVideo.viewUrl : parsed.normalizedUrl;
 
   const nowPlayingLabel = activeFolderVideo
     ? activeFolderVideo.displayName
     : episodeNav?.label || clip.title;
 
   const nowPlayingSource = activeFolderVideo
-    ? activeFolderVideo.folderName?.trim() || activeOption?.label || 'Google Drive'
-    : activeOption?.label || (parsed.source === 'gdrive' ? 'Google Drive' : parsed.source);
+    ? activeFolderVideo.folderName?.trim() || activeOption?.label || 'Player'
+    : activeOption?.label || (parsed.source === 'gdrive' ? 'Player' : parsed.source);
 
   const hasTopDeckTabs = Boolean(audioSwitcher || folderGroupSwitcher);
 
@@ -691,7 +661,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
         >
           <ShieldAlert className="w-5 h-5 text-[#e879a9] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="text-sm">
-            <p className="font-medium text-[#f4f7fb]">Aviso de acesso ao Google Drive</p>
+            <p className="font-medium text-[#f4f7fb]">Aviso de reprodução</p>
             <p className="text-[#cddbed] mt-0.5 leading-relaxed">{driveStatus.message}</p>
           </div>
         </div>
@@ -728,11 +698,10 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
             {!iframeLoaded &&
               loadingBackdrop(
                 checkingDrive
-                  ? 'Verificando acesso ao vídeo...'
+                  ? 'Preparando vídeo...'
                   : activeFolderVideo
                   ? `Carregando ${activeFolderVideo.displayName}...`
-                  : 'Carregando player...',
-                parsed.source === 'gdrive' ? effectiveViewUrl : undefined
+                  : 'Carregando player...'
               )}
 
             <iframe
@@ -740,7 +709,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
               src={effectiveEmbedUrl}
               title={`Player de vídeo: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}${activeFolderVideo ? ` — ${activeFolderVideo.displayName}` : ''}`}
               allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-              sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+              sandbox="allow-scripts allow-same-origin allow-presentation"
               onLoad={() => setIframeLoaded(true)}
               className="w-full h-full border-0"
             />
@@ -818,8 +787,8 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                       setLoadSlow(false);
                       setShowRawFolder(true);
                     }}
-                    title="Abrir visualização de pasta"
-                    aria-label="Abrir pasta"
+                    title="Abrir lista de episódios"
+                    aria-label="Abrir lista de episódios"
                     className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-[#9db0cb] hover:text-white hover:bg-white/[0.08] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
                   >
                     <Folder className="w-4 h-4" aria-hidden="true" />
@@ -850,19 +819,6 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                 >
                   <RectangleHorizontal className="w-4 h-4" aria-hidden="true" />
                 </button>
-
-                {parsed.source === 'gdrive' && (
-                  <a
-                    href={effectiveViewUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Abrir diretamente no Google Drive"
-                    aria-label="Abrir diretamente no Google Drive"
-                    className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-[#9db0cb] hover:text-white hover:bg-white/[0.08] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
-                  >
-                    <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                  </a>
-                )}
 
                 <button
                   type="button"
@@ -999,19 +955,8 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                 onClick={handleReload}
                 className="text-[#cbd9ec] underline underline-offset-4 hover:text-white transition-colors"
               >
-                Recarregar
+                Recarregar player
               </button>
-              <span aria-hidden="true" className="mx-1.5 text-white/25">
-                ·
-              </span>
-              <a
-                href={effectiveViewUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[#cbd9ec] underline underline-offset-4 hover:text-white transition-colors"
-              >
-                Abrir no Google Drive
-              </a>
             </p>
 
             <button
@@ -1034,9 +979,9 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                 </p>
               </div>
               <div>
-                <p className="font-medium text-[#f4f7fb] mb-0.5">Limite temporário</p>
+                <p className="font-medium text-[#f4f7fb] mb-0.5">Se demorar a carregar</p>
                 <p className="text-[#9db0cb]">
-                  Se o Google Drive avisar excesso de acessos, aguarde alguns minutos ou abra o link direto.
+                  Caso o vídeo apresente limite temporário de acessos, aguarde alguns minutos e toque em recarregar.
                 </p>
               </div>
               <div>
