@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   getRedirectResult,
   onAuthStateChanged,
@@ -28,6 +28,11 @@ import {
 } from '../services/catalogService';
 import { CategoryItem, ClipItem, RecommendationItem, SiteSettings } from '../types';
 import { shouldFallbackToRedirect } from '../utils/authErrors';
+import {
+  isCacheFresh,
+  loadCatalogCache,
+  saveCatalogCache,
+} from '../utils/catalogCache';
 import {
   addWatchEntry,
   clearWatchHistory as clearLocalWatchHistory,
@@ -66,12 +71,25 @@ interface CatalogContextValue {
 const CatalogContext = createContext<CatalogContextValue | undefined>(undefined);
 
 export function CatalogProvider({ children }: { children: React.ReactNode }) {
-  const [clips, setClips] = useState<ClipItem[]>([]);
-  const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
-  const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_CATEGORIES);
-  const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
-  const [isUsingDefaultCategories, setIsUsingDefaultCategories] = useState(true);
-  const [loading, setLoading] = useState(true);
+  const initialCacheRef = useRef(loadCatalogCache());
+  const initialCache = initialCacheRef.current;
+
+  const [clips, setClips] = useState<ClipItem[]>(() => initialCache?.clips ?? []);
+  const [recommendations, setRecommendations] = useState<RecommendationItem[]>(
+    () => initialCache?.recommendations ?? []
+  );
+  const [categories, setCategories] = useState<CategoryItem[]>(() =>
+    initialCache && initialCache.categories.length > 0
+      ? initialCache.categories
+      : DEFAULT_CATEGORIES
+  );
+  const [settings, setSettings] = useState<SiteSettings>(
+    () => initialCache?.settings ?? DEFAULT_SITE_SETTINGS
+  );
+  const [isUsingDefaultCategories, setIsUsingDefaultCategories] = useState(
+    () => !(initialCache && initialCache.categories.length > 0)
+  );
+  const [loading, setLoading] = useState(() => !initialCache || initialCache.clips.length === 0);
   const [error, setError] = useState<string | null>(null);
 
   const [authReady, setAuthReady] = useState(false);
@@ -79,44 +97,80 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [watchHistory, setWatchHistory] = useState<WatchHistoryEntry[]>(() => loadWatchHistory());
 
-  const refreshCatalog = useCallback(async () => {
-    setLoading(true);
+  const fetchAndCacheCatalog = useCallback(async (showSpinnerIfEmpty: boolean) => {
+    if (showSpinnerIfEmpty) {
+      setLoading(true);
+    }
     setError(null);
     const recPromise = fetchRecommendations();
     const settingsPromise = fetchSiteSettings();
+
+    let nextClips: ClipItem[] | null = null;
+    let nextCategories: CategoryItem[] | null = null;
 
     try {
       const [loadedClips, loadedCategories] = await Promise.all([
         fetchClips(),
         fetchCategories(),
       ]);
-      setClips(loadedClips.filter((c) => !c.isDemo));
+      nextClips = loadedClips.filter((c) => !c.isDemo);
       const hasRealCategories = loadedCategories.length > 0;
-      setCategories(hasRealCategories ? loadedCategories : DEFAULT_CATEGORIES);
+      nextCategories = hasRealCategories ? loadedCategories : DEFAULT_CATEGORIES;
+
+      setClips(nextClips);
+      setCategories(nextCategories);
       setIsUsingDefaultCategories(!hasRealCategories);
+
+      // Salva imediatamente os dados principais no cache
+      saveCatalogCache({
+        clips: nextClips,
+        categories: hasRealCategories ? loadedCategories : [],
+        recommendations: initialCacheRef.current?.recommendations ?? [],
+        settings: initialCacheRef.current?.settings ?? null,
+      });
     } catch (err) {
       console.error('Failed to refresh catalog:', err);
-      setError('Não foi possível carregar o acervo no momento.');
+      if (showSpinnerIfEmpty) {
+        setError('Não foi possível carregar o acervo no momento.');
+      }
     } finally {
       setLoading(false);
     }
 
     Promise.all([recPromise, settingsPromise])
       .then(([loadedRecs, loadedSettings]) => {
-        setRecommendations(loadedRecs.filter((r) => !r.isDemo));
+        const cleanRecs = loadedRecs.filter((r) => !r.isDemo);
+        setRecommendations(cleanRecs);
         setSettings(loadedSettings);
+        if (nextClips !== null) {
+          saveCatalogCache({
+            clips: nextClips,
+            categories:
+              nextCategories && nextCategories !== DEFAULT_CATEGORIES ? nextCategories : [],
+            recommendations: cleanRecs,
+            settings: loadedSettings,
+          });
+        }
       })
       .catch(() => {
         // Non-blocking secondary catalog metadata
       });
   }, []);
 
+  const refreshCatalog = useCallback(async () => {
+    await fetchAndCacheCatalog(clips.length === 0);
+  }, [fetchAndCacheCatalog, clips.length]);
+
   useEffect(() => {
     if (import.meta.env.DEV) {
       testConnection();
     }
-    refreshCatalog();
-  }, [refreshCatalog]);
+    const cached = initialCacheRef.current;
+    if (cached && cached.clips.length > 0 && isCacheFresh(cached.savedAtMs)) {
+      return;
+    }
+    fetchAndCacheCatalog(!cached || cached.clips.length === 0);
+  }, [fetchAndCacheCatalog]);
 
   useEffect(() => {
     getRedirectResult(auth).catch((err) => {

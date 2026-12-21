@@ -15,6 +15,11 @@ import {
 } from '../types';
 import { buildCommunityStatsMap } from '../utils/communityRanking';
 import {
+  isCacheFresh,
+  loadCommunityCache,
+  saveCommunityCache,
+} from '../utils/catalogCache';
+import {
   buildNotificationsFeed,
   countUnreadNotifications,
   filterNotificationsByPrefs,
@@ -70,9 +75,14 @@ const LibraryContext = createContext<LibraryContextValue | undefined>(undefined)
 
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const { user, clips } = useCatalog();
+  const initialCommunityRef = useRef(loadCommunityCache());
   const [library, setLibrary] = useState<UserLibraryState>(() => loadLocalLibrary());
-  const [engagements, setEngagements] = useState<ClipEngagementItem[]>([]);
-  const [adminNotifications, setAdminNotifications] = useState<AppNotificationItem[]>([]);
+  const [engagements, setEngagements] = useState<ClipEngagementItem[]>(
+    () => initialCommunityRef.current?.engagements ?? []
+  );
+  const [adminNotifications, setAdminNotifications] = useState<AppNotificationItem[]>(
+    () => initialCommunityRef.current?.adminNotifications ?? []
+  );
   const saveTimerRef = useRef<number | null>(null);
   const lastSyncedUidRef = useRef<string | null>(null);
 
@@ -83,9 +93,17 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     ]);
     setEngagements(loadedEngagements);
     setAdminNotifications(loadedNotifications);
+    saveCommunityCache({
+      engagements: loadedEngagements,
+      adminNotifications: loadedNotifications,
+    });
   }, []);
 
   useEffect(() => {
+    const cached = initialCommunityRef.current;
+    if (cached && isCacheFresh(cached.savedAtMs)) {
+      return;
+    }
     refreshCommunityData();
   }, [refreshCommunityData]);
 

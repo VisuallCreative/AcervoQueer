@@ -8,6 +8,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { CookieBanner } from './components/CookieBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
+import { LaunchGate } from './components/LaunchGate';
 import { Navbar } from './components/Navbar';
 import { CatalogProvider } from './context/CatalogContext';
 import { LibraryProvider } from './context/LibraryContext';
@@ -73,31 +74,33 @@ export default function App() {
         <LibraryProvider>
           <BrowserRouter>
             <ScrollToTop />
-            <div className="min-h-screen flex flex-col ambient-backdrop text-[#f4f7fb]">
-              <Navbar />
-              <main className="flex-1">
-                <Suspense fallback={<RouteFallback />}>
-                  <Routes>
-                    <Route path="/" element={<HomePage />} />
-                    <Route path="/catalogo" element={<CatalogPage />} />
-                    <Route path="/trecho/:id" element={<ClipDetailPage />} />
-                    <Route path="/minha-lista" element={<LibraryPage />} />
-                    <Route path="/ranking" element={<RankingPage />} />
-                    <Route path="/novidades" element={<ReleasesPage />} />
-                    <Route path="/historico" element={<HistoryPage />} />
-                    <Route path="/notificacoes" element={<NotificationsPage />} />
-                    <Route path="/recomendacoes" element={<RecommendationsPage />} />
-                    <Route path="/categorias" element={<CategoriesPage />} />
-                    <Route path="/privacidade" element={<PrivacyPolicyPage />} />
-                    <Route path="/cookies" element={<CookiesPolicyPage />} />
-                    <Route path="/admin" element={<AdminPage />} />
-                    <Route path="*" element={<HomePage />} />
-                  </Routes>
-                </Suspense>
-              </main>
-              <Footer />
-              <CookieBanner />
-            </div>
+            <LaunchGate>
+              <div className="min-h-screen flex flex-col ambient-backdrop text-[#f4f7fb]">
+                <Navbar />
+                <main className="flex-1">
+                  <Suspense fallback={<RouteFallback />}>
+                    <Routes>
+                      <Route path="/" element={<HomePage />} />
+                      <Route path="/catalogo" element={<CatalogPage />} />
+                      <Route path="/trecho/:id" element={<ClipDetailPage />} />
+                      <Route path="/minha-lista" element={<LibraryPage />} />
+                      <Route path="/ranking" element={<RankingPage />} />
+                      <Route path="/novidades" element={<ReleasesPage />} />
+                      <Route path="/historico" element={<HistoryPage />} />
+                      <Route path="/notificacoes" element={<NotificationsPage />} />
+                      <Route path="/recomendacoes" element={<RecommendationsPage />} />
+                      <Route path="/categorias" element={<CategoriesPage />} />
+                      <Route path="/privacidade" element={<PrivacyPolicyPage />} />
+                      <Route path="/cookies" element={<CookiesPolicyPage />} />
+                      <Route path="/admin" element={<AdminPage />} />
+                      <Route path="*" element={<HomePage />} />
+                    </Routes>
+                  </Suspense>
+                </main>
+                <Footer />
+                <CookieBanner />
+              </div>
+            </LaunchGate>
           </BrowserRouter>
         </LibraryProvider>
       </CatalogProvider>

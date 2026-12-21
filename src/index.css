@@ -156,6 +156,73 @@
   animation: backdropFade 200ms ease-out forwards;
 }
 
+@keyframes cutsceneBeam {
+  0% {
+    transform: scaleX(0.02);
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes cutsceneReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+    filter: blur(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes cutsceneHalo {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+@keyframes cutsceneBloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.75;
+    transform: scale(1.35);
+  }
+}
+
+.cutscene-beam {
+  animation: cutsceneBeam 1400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.cutscene-reveal {
+  animation: cutsceneReveal 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.cutscene-halo {
+  animation: cutsceneHalo 2000ms ease-in-out infinite;
+}
+
+.cutscene-bloom {
+  animation: cutsceneBloom 1800ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
