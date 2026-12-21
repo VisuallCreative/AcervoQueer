@@ -717,17 +717,14 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
 
         <div
           ref={containerRef}
-          className={`relative rounded-3xl overflow-hidden border transition-all duration-200 ${
+          className={`relative -mx-3 sm:mx-0 rounded-none sm:rounded-2xl overflow-hidden border-y sm:border transition-all duration-200 ${
             theaterMode
               ? 'border-sky-300/35 bg-[#040914] shadow-[0_32px_90px_-16px_rgba(2,6,23,0.95)]'
               : 'border-sky-200/20 bg-[#050b18]/95 shadow-[0_28px_72px_-20px_rgba(2,6,23,0.9)]'
           }`}
         >
-          {/* Thin ambient spectrum hairline at top of stage */}
-          <div className="h-[2px] w-full spectrum-rule opacity-80" aria-hidden="true" />
-
-          {/* Video canvas */}
-          <div className="relative aspect-video w-full bg-black">
+          {/* Video canvas (unclipped square edges on mobile so Drive's top bar & pop-out never clip) */}
+          <div className="relative aspect-video min-h-[240px] sm:min-h-0 w-full bg-black">
             {!iframeLoaded &&
               loadingBackdrop(
                 checkingDrive
@@ -749,8 +746,11 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
             />
           </div>
 
+          {/* Subtle spectrum hairline below video canvas (away from Drive's top scrubber) */}
+          <div className="h-[2px] w-full spectrum-rule opacity-65" aria-hidden="true" />
+
           {/* Sleek integrated control bar */}
-          <div className="bg-[#081226]/95 border-t border-sky-200/12 px-3.5 sm:px-5 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="bg-[#081226]/95 px-3.5 sm:px-5 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             {/* Left: Now playing metadata (unboxed) */}
             <div className="min-w-0 flex items-center gap-2 text-xs text-[#9db0cb]">
               <Play
