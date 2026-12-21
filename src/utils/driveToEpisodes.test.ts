@@ -210,3 +210,55 @@ test('buildConvertedClipInput preserves original links when folder extraction re
   assert.equal(result.failedFolders.length, 1);
   assert.equal(result.input.videoUrlSubtitled, 'https://drive.google.com/drive/folders/1EmptyFolder123456');
 });
+
+test('buildConvertedClipInput handles identical sub/dub folder IDs and avoids duplicating top+ep0 folders', () => {
+  const entreGarotos = makeClip({
+    title: 'Entre Garotos',
+    productionType: 'filme',
+    videoUrlSubtitled: 'https://drive.google.com/drive/folders/1SameMovieFolder123',
+    videoUrlDubbed: 'https://drive.google.com/drive/folders/1SameMovieFolder123',
+  });
+  const egMap = new Map<string, DriveFolderEntry[]>([
+    [
+      '1SameMovieFolder123',
+      [
+        makeVideo('1eg_sub_000001', 'Entre Garotos.mp4', 'Legendado'),
+        makeVideo('1eg_dub_000002', 'Entre Garotos.mp4', 'Dublado'),
+      ],
+    ],
+  ]);
+  const egRes = buildConvertedClipInput(entreGarotos, egMap);
+  assert.equal(egRes.changed, true);
+  assert.equal(egRes.input.videoUrlSubtitled, 'https://drive.google.com/file/d/1eg_sub_000001/view');
+  assert.equal(egRes.input.videoUrlDubbed, 'https://drive.google.com/file/d/1eg_dub_000002/view');
+
+  const thoseAboutToDie = makeClip({
+    title: 'Those About to Die',
+    productionType: 'serie',
+    videoUrlSubtitled: 'https://drive.google.com/drive/folders/1SameSeriesFolder12',
+    episodes: [
+      {
+        id: 'ep-s1',
+        season: 'Temporada 1',
+        episode: '',
+        title: 'Pasta completa',
+        videoUrlSubtitled: 'https://drive.google.com/drive/folders/1SameSeriesFolder12',
+        videoUrlDubbed: '',
+      },
+    ],
+  });
+  const tdMap = new Map<string, DriveFolderEntry[]>([
+    [
+      '1SameSeriesFolder12',
+      [
+        makeVideo('1td_01_000001', 'Episódio 01.mp4', 'Legendado'),
+        makeVideo('1td_02_000002', 'Episódio 02.mp4', 'Legendado'),
+      ],
+    ],
+  ]);
+  const tdRes = buildConvertedClipInput(thoseAboutToDie, tdMap);
+  assert.equal(tdRes.changed, true);
+  assert.equal(tdRes.input.episodes.length, 2);
+  assert.equal(clipHasDriveFolders(tdRes.input), false);
+});
+

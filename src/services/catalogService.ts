@@ -634,6 +634,24 @@ function cacheFolderResult(folderId: string, payload: DriveFolderItemsResult): v
   });
 }
 
+let serverFolderApiAvailable: boolean | null = null;
+let staticFolderCachePromise: Promise<Record<string, DriveFolderItemsResult>> | null = null;
+
+async function loadStaticDriveFolderCache(): Promise<Record<string, DriveFolderItemsResult>> {
+  if (!staticFolderCachePromise) {
+    staticFolderCachePromise = fetch('/drive-folders-cache.json')
+      .then(async (res) => {
+        if (!res.ok || !isJsonContentType(res.headers.get('content-type'))) {
+          return {};
+        }
+        const json = (await res.json().catch(() => null)) as Record<string, DriveFolderItemsResult> | null;
+        return json && typeof json === 'object' ? json : {};
+      })
+      .catch(() => ({}));
+  }
+  return staticFolderCachePromise;
+}
+
 export type ServerFolderExtractOutcome =
   | { status: 'ok'; result: DriveFolderItemsResult }
   | { status: 'unavailable' };
@@ -653,22 +671,38 @@ export async function extractDriveFolderViaServer(
     };
   }
 
+  if (serverFolderApiAvailable === false) {
+    return { status: 'unavailable' };
+  }
+
   try {
     const response = await fetch(
       `/api/drive/folder-items?folderId=${encodeURIComponent(cleanId)}`
     );
     if (!response.ok || !isJsonContentType(response.headers.get('content-type'))) {
+      serverFolderApiAvailable = false;
       return { status: 'unavailable' };
     }
+    serverFolderApiAvailable = true;
     const payload = (await response.json()) as DriveFolderItemsResult;
     cacheFolderResult(cleanId, payload);
     return { status: 'ok', result: payload };
   } catch {
+    serverFolderApiAvailable = false;
     return { status: 'unavailable' };
   }
 }
 
 export async function checkDriveLinkPermission(url: string): Promise<DriveCheckResult> {
+  if (serverFolderApiAvailable === false) {
+    return {
+      status: 'unknown',
+      fileId: null,
+      embedUrl: null,
+      contentType: null,
+      message: 'Não foi possível contatar o verificador do Google Drive agora.',
+    };
+  }
   try {
     const response = await fetch('/api/drive/check', {
       method: 'POST',
@@ -723,8 +757,16 @@ export async function fetchDriveFolderItems(
     return serverOutcome.result;
   }
 
-  // On static hosts without /api routes, Google Drive blocks anonymous API-key listing (403).
-  // Fall back quietly to the embedded folder view until the clip is converted to direct file links.
+  // On static hosts without /api routes (acervoqueer.site / Firebase Hosting / GitHub Pages),
+  // use the pre-resolved static manifest so every known Drive folder opens in the dark player
+  // instantly with zero API key, zero CORS, and zero 403 errors.
+  const staticCache = await loadStaticDriveFolderCache();
+  const staticEntry = staticCache[cleanId];
+  if (staticEntry && staticEntry.status === 'ok' && Array.isArray(staticEntry.videos) && staticEntry.videos.length > 0) {
+    cacheFolderResult(cleanId, staticEntry);
+    return staticEntry;
+  }
+
   return buildDriveFolderFallbackResult(
     cleanId,
     'unknown',

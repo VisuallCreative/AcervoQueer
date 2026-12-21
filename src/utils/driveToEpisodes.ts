@@ -344,6 +344,26 @@ function resolvePairVideos(
   if (subFolderId && rawSub.length === 0) failedFolders.push(subFolderId);
   if (dubFolderId && rawDub.length === 0) failedFolders.push(dubFolderId);
 
+  if (subFolderId && dubFolderId && subFolderId === dubFolderId && rawSub.length > 0) {
+    const split = splitFolderVideosByKind(rawSub);
+    if (split.dubVideos.length > 0) {
+      return {
+        subFolderId,
+        dubFolderId: null,
+        subVideos: split.subVideos,
+        dubVideos: split.dubVideos,
+        usedSingleFolderSplit: true,
+      };
+    }
+    return {
+      subFolderId,
+      dubFolderId: null,
+      subVideos: split.subVideos,
+      dubVideos: [],
+      usedSingleFolderSplit: true,
+    };
+  }
+
   if (subFolderId && !dubFolderId && !dubUrl.trim() && rawSub.length > 0) {
     const split = splitFolderVideosByKind(rawSub);
     if (split.dubVideos.length > 0) {
@@ -466,7 +486,16 @@ export function buildConvertedClipInput(
 
   const topSubFolderId = extractDriveFolderId(input.videoUrlSubtitled);
   const topDubFolderId = extractDriveFolderId(input.videoUrlDubbed);
-  const hasTopFolder = Boolean(topSubFolderId || topDubFolderId);
+  const episodeFolderIds = new Set<string>();
+  for (const ep of existingEpisodes) {
+    const epSubId = extractDriveFolderId(ep.videoUrlSubtitled);
+    const epDubId = extractDriveFolderId(ep.videoUrlDubbed);
+    if (epSubId) episodeFolderIds.add(epSubId);
+    if (epDubId) episodeFolderIds.add(epDubId);
+  }
+  const hasUniqueTopSub = Boolean(topSubFolderId && !episodeFolderIds.has(topSubFolderId));
+  const hasUniqueTopDub = Boolean(topDubFolderId && !episodeFolderIds.has(topDubFolderId));
+  const hasTopFolder = hasUniqueTopSub || hasUniqueTopDub;
 
   const nextEpisodes: SeriesEpisodeItem[] = [];
   let topConvertedSubUrl = input.videoUrlSubtitled;
@@ -475,8 +504,8 @@ export function buildConvertedClipInput(
   if (hasTopFolder) {
     const topSeasonLabel = inferSeasonLabel(input.seasonEpisode);
     const resolvedTop = resolvePairVideos(
-      input.videoUrlSubtitled,
-      input.videoUrlDubbed,
+      hasUniqueTopSub ? input.videoUrlSubtitled : '',
+      hasUniqueTopDub ? input.videoUrlDubbed : '',
       folderMap,
       failedFolders
     );
@@ -554,9 +583,15 @@ export function buildConvertedClipInput(
 
   if (changed) {
     input.episodes = nextEpisodes.slice(0, MAX_CLIP_EPISODES);
+    const fallbackEp = input.episodes[0];
+    if (topSubFolderId && episodeFolderIds.has(topSubFolderId)) {
+      topConvertedSubUrl = fallbackEp?.videoUrlSubtitled || '';
+    }
+    if (topDubFolderId && episodeFolderIds.has(topDubFolderId)) {
+      topConvertedDubUrl = fallbackEp?.videoUrlDubbed || '';
+    }
     input.videoUrlSubtitled = topConvertedSubUrl;
     input.videoUrlDubbed = topConvertedDubUrl;
-    const fallbackEp = input.episodes[0];
     input.videoUrl =
       input.videoUrlSubtitled ||
       input.videoUrlDubbed ||
