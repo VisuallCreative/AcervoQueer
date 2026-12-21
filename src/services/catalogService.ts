@@ -781,17 +781,31 @@ function cacheFolderResult(folderId: string, payload: DriveFolderItemsResult): v
 let serverFolderApiAvailable: boolean | null = null;
 let staticFolderCachePromise: Promise<Record<string, DriveFolderItemsResult>> | null = null;
 
+export function resetStaticDriveFolderCache(): void {
+  staticFolderCachePromise = null;
+}
+
 async function loadStaticDriveFolderCache(): Promise<Record<string, DriveFolderItemsResult>> {
   if (!staticFolderCachePromise) {
-    staticFolderCachePromise = fetch('/drive-folders-cache.json')
+    staticFolderCachePromise = fetch(`/drive-folders-cache.json?t=${Date.now()}`, {
+      cache: 'no-store',
+    })
       .then(async (res) => {
         if (!res.ok || !isJsonContentType(res.headers.get('content-type'))) {
+          staticFolderCachePromise = null;
           return {};
         }
         const json = (await res.json().catch(() => null)) as Record<string, DriveFolderItemsResult> | null;
-        return json && typeof json === 'object' ? json : {};
+        if (!json || typeof json !== 'object') {
+          staticFolderCachePromise = null;
+          return {};
+        }
+        return json;
       })
-      .catch(() => ({}));
+      .catch(() => {
+        staticFolderCachePromise = null;
+        return {};
+      });
   }
   return staticFolderCachePromise;
 }

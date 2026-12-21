@@ -20,6 +20,7 @@ import {
   extractDriveFolderViaServer,
   fetchClipById,
   formatFirestoreWriteError,
+  resetStaticDriveFolderCache,
   syncOriginalTitlesToFirestore,
   updateClip,
 } from '../../services/catalogService';
@@ -373,6 +374,7 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
     if (folderIds.length === 0) return;
 
     setPullingFormFolders(true);
+    resetStaticDriveFolderCache();
     try {
       const folderMap = new Map<string, DriveFolderEntry[]>();
       for (const folderId of folderIds) {
@@ -462,7 +464,11 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
     let convertedCount = 0;
     let skippedCount = 0;
     let failedCount = 0;
+    const skippedTitles: string[] = [];
+    let errorSample: string | null = null;
     const sharedFolderCache = new Map<string, DriveFolderEntry[]>();
+
+    resetStaticDriveFolderCache();
 
     try {
       for (let i = 0; i < folderClips.length; i += 1) {
@@ -483,14 +489,27 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
         const conversion = buildConvertedClipInput(clip, sharedFolderCache);
         if (!conversion.changed) {
           skippedCount += 1;
+          skippedTitles.push(clip.title);
           continue;
         }
 
         try {
+          if (!conversion.input.posterUrl) {
+            const fresh = await fetchClipById(clip.id);
+            if (fresh?.posterUrl) {
+              conversion.input.posterUrl = fresh.posterUrl;
+            }
+          }
           await updateClip(clip.id, conversion.input, clip);
           convertedCount += 1;
-        } catch {
+        } catch (err) {
           failedCount += 1;
+          if (!errorSample) {
+            errorSample = `${clip.title}: ${formatFirestoreWriteError(
+              err,
+              'erro ao salvar no banco de dados.'
+            )}`;
+          }
         }
       }
 
@@ -498,19 +517,28 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
 
       const parts: string[] = [];
       if (convertedCount > 0) parts.push(`${convertedCount} título(s) convertido(s) para links diretos`);
-      if (skippedCount > 0) parts.push(`${skippedCount} pasta(s) nova(s) mantida(s)`);
+      if (skippedCount > 0) {
+        const names = skippedTitles.slice(0, 4).join(', ');
+        parts.push(
+          `${skippedCount} pasta(s) mantida(s)${names ? ` (${names}${skippedTitles.length > 4 ? '...' : ''})` : ''}`
+        );
+      }
       if (failedCount > 0) parts.push(`${failedCount} erro(s) ao salvar`);
+      if (errorSample) parts.push(errorSample);
 
       setBatchFeedback({
-        type: convertedCount > 0 ? 'success' : 'error',
+        type: convertedCount > 0 && failedCount === 0 ? 'success' : 'error',
         text:
           parts.join(' · ') ||
           'Nenhum título precisou ser convertido.',
       });
-    } catch {
+    } catch (err) {
       setBatchFeedback({
         type: 'error',
-        text: 'Ocorreu um erro durante a conversão das pastas. Tente novamente.',
+        text: formatFirestoreWriteError(
+          err,
+          'Ocorreu um erro durante a conversão das pastas. Tente novamente.'
+        ),
       });
     } finally {
       setBatchConverting(false);

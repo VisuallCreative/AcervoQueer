@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'acervo-static-v1';
+const STATIC_CACHE = 'acervo-static-v2';
 const POSTER_CACHE = 'acervo-posters-v1';
 const MAX_POSTERS = 120;
 
@@ -42,7 +42,11 @@ async function trimCache(cacheName, maxEntries) {
 
 function shouldBypass(url) {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return true;
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.well-known/')) {
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/.well-known/') ||
+    url.pathname === '/drive-folders-cache.json'
+  ) {
     return true;
   }
   return BYPASS_HOST_SUBSTRINGS.some((host) => url.hostname.includes(host));
@@ -99,7 +103,6 @@ self.addEventListener('fetch', (event) => {
   const isStaticAsset =
     isSameOrigin &&
     (url.pathname.startsWith('/assets/') ||
-      url.pathname === '/drive-folders-cache.json' ||
       /\.(js|css|svg|png|jpg|jpeg|webp|woff2?|ico)$/i.test(url.pathname));
 
   if (isStaticAsset) {
