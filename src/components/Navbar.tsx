@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LogIn, LogOut, Menu, ShieldCheck, User as UserIcon, X } from 'lucide-react';
+import { LogIn, LogOut, Menu, Search, ShieldCheck, User as UserIcon, X } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
 import { formatAuthErrorMessage } from '../utils/authErrors';
+import { GlobalSearchModal } from './GlobalSearchModal';
 
 const NAV_LINKS = [
   { to: '/', label: 'Início' },
@@ -16,10 +17,22 @@ export function Navbar() {
   const { user, isAdmin, authReady, signInWithGoogle, signOutUser } = useCatalog();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -89,7 +102,20 @@ export function Navbar() {
               ))}
             </nav>
 
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  setSearchOpen(true);
+                }}
+                aria-label="Buscar filme ou série"
+                className="inline-flex items-center justify-center gap-2 h-10 px-2.5 lg:px-3.5 rounded-xl border border-sky-200/20 bg-white/[0.06] text-[#dbeafe] hover:text-white hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+              >
+                <Search className="w-4 h-4 text-[#38bdf8]" aria-hidden="true" />
+                <span className="hidden lg:inline text-xs font-medium">Buscar</span>
+              </button>
+
               {authReady && !user && (
                 <button
                   type="button"
@@ -300,6 +326,8 @@ export function Navbar() {
           </div>
         </div>
       )}
+
+      <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
     </>
   );
 }

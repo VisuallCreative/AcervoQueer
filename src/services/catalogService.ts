@@ -33,6 +33,8 @@ import {
   RecommendationItem,
   SeriesEpisodeItem,
   SiteSettings,
+  TitleSuggestionItem,
+  TitleSuggestionStatus,
 } from '../types';
 import {
   ContentWarningType,
@@ -1039,6 +1041,91 @@ export async function importCatalogFromLegacyDb(
     await cleanup().catch(() => {
       // Ignore cleanup errors for temporary migration app
     });
+  }
+}
+
+export interface TitleSuggestionInput {
+  title: string;
+  productionType: ProductionType;
+  note?: string;
+  contact?: string;
+}
+
+function mapSuggestionDoc(id: string, data: Record<string, unknown>): TitleSuggestionItem {
+  return {
+    id,
+    title: String(data.title || ''),
+    productionType: data.productionType === 'serie' ? 'serie' : 'filme',
+    note: typeof data.note === 'string' ? data.note : '',
+    contact: typeof data.contact === 'string' ? data.contact : '',
+    status: data.status === 'added' ? 'added' : 'pending',
+    createdAtMs: toMs(data.createdAt),
+    updatedAtMs: toMs(data.updatedAt),
+  };
+}
+
+export async function createTitleSuggestion(input: TitleSuggestionInput): Promise<string> {
+  const title = clampString(input.title, 160);
+  if (title.length < 2) {
+    throw new Error('Informe o nome do filme ou série (pelo menos 2 caracteres).');
+  }
+  const suggestionId = makeDocId('sug');
+  const note = clampString(input.note, 400);
+  const contact = clampString(input.contact, 120);
+
+  const payload = {
+    title,
+    productionType: input.productionType === 'serie' ? 'serie' : 'filme',
+    ...(note ? { note } : {}),
+    ...(contact ? { contact } : {}),
+    status: 'pending' as const,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'suggestions', suggestionId), payload);
+    return suggestionId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `suggestions/${suggestionId}`);
+  }
+}
+
+export async function fetchTitleSuggestions(): Promise<TitleSuggestionItem[]> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'suggestions'), limit(100))
+    ).catch((error) => {
+      handleFirestoreError(error, OperationType.LIST, 'suggestions');
+    });
+    return snap.docs
+      .map((d) => mapSuggestionDoc(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  } catch (error) {
+    console.warn('Could not load suggestions from Firestore:', error);
+    throw error;
+  }
+}
+
+export async function updateTitleSuggestionStatus(
+  suggestionId: string,
+  status: TitleSuggestionStatus
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'suggestions', suggestionId), {
+      status: status === 'added' ? 'added' : 'pending',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `suggestions/${suggestionId}`);
+  }
+}
+
+export async function deleteTitleSuggestion(suggestionId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'suggestions', suggestionId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `suggestions/${suggestionId}`);
   }
 }
 

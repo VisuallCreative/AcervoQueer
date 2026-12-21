@@ -5,10 +5,11 @@ import { AdminCategoriesTab } from '../components/admin/AdminCategoriesTab';
 import { AdminClipsTab } from '../components/admin/AdminClipsTab';
 import { AdminRecsTab } from '../components/admin/AdminRecsTab';
 import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
+import { AdminSuggestionsTab } from '../components/admin/AdminSuggestionsTab';
 import { useCatalog } from '../context/CatalogContext';
 import { formatAuthErrorMessage } from '../utils/authErrors';
 
-type AdminTab = 'clips' | 'recs' | 'categories' | 'settings';
+type AdminTab = 'clips' | 'recs' | 'categories' | 'suggestions' | 'settings';
 
 export function AdminPage() {
   const [searchParams] = useSearchParams();
@@ -26,6 +27,7 @@ export function AdminPage() {
     }
     if (requestedTab === 'categorias') setActiveTab('categories');
     else if (requestedTab === 'recomendacoes') setActiveTab('recs');
+    else if (requestedTab === 'sugestoes') setActiveTab('suggestions');
     else if (requestedTab === 'configuracoes') setActiveTab('settings');
     else if (requestedTab === 'titulos') setActiveTab('clips');
   }, [editClipId, requestedTab]);
@@ -141,6 +143,7 @@ export function AdminPage() {
             { id: 'clips', label: 'Filmes e séries' },
             { id: 'recs', label: 'Recomendações' },
             { id: 'categories', label: 'Categorias' },
+            { id: 'suggestions', label: 'Sugestões' },
             { id: 'settings', label: 'Destaques e canais' },
           ] as const
         ).map((tab) => (
@@ -165,6 +168,7 @@ export function AdminPage() {
         {activeTab === 'clips' && <AdminClipsTab initialEditId={editClipId} />}
         {activeTab === 'recs' && <AdminRecsTab />}
         {activeTab === 'categories' && <AdminCategoriesTab />}
+        {activeTab === 'suggestions' && <AdminSuggestionsTab />}
         {activeTab === 'settings' && <AdminSettingsTab />}
       </div>
     </div>

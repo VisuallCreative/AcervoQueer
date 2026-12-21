@@ -117,6 +117,21 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["active"]
+    },
+    "TitleSuggestion": {
+      "title": "TitleSuggestion",
+      "description": "Sugestão de filme ou série enviada por visitantes quando não encontrada na busca.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "productionType": { "type": "string", "enum": ["filme", "serie"] },
+        "note": { "type": "string", "maxLength": 400 },
+        "contact": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "added"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "productionType", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -139,6 +154,10 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
       "description": "Controle de administradores; leitura restrita ao próprio usuário/admin, escrita apenas via console."
+    },
+    "/suggestions/{suggestionId}": {
+      "schema": { "$ref": "#/entities/TitleSuggestion" },
+      "description": "Sugestões de títulos enviadas pelo público; criação pública validada e leitura/gestão restritas a administradores."
     }
   }
 }

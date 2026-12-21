@@ -127,3 +127,16 @@ export interface DriveFolderItemsResult {
   subfolders: DriveFolderEntry[];
   message: string;
 }
+
+export type TitleSuggestionStatus = 'pending' | 'added';
+
+export interface TitleSuggestionItem {
+  id: string;
+  title: string;
+  productionType: ProductionType;
+  note: string;
+  contact: string;
+  status: TitleSuggestionStatus;
+  createdAtMs: number;
+  updatedAtMs: number;
+}

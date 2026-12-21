@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronDown, Film, RotateCcw, Search } from 'lucide-react';
+import { ChevronDown, Film, Plus, RotateCcw, Search, Sparkles } from 'lucide-react';
 import { ClipCard } from '../components/ClipCard';
+import { SuggestTitleForm } from '../components/SuggestTitleForm';
 import { useCatalog } from '../context/CatalogContext';
 import { ProductionType, SortOrder } from '../types';
 import { filterAndSortClips, getUniqueRepresentations } from '../utils/catalogFilters';
+import { findSimilarClips } from '../utils/fuzzySearch';
 
 export function CatalogPage() {
   const { clips, categories, loading } = useCatalog();
@@ -24,18 +26,36 @@ export function CatalogPage() {
       : 'newest'
   );
 
+  const [showSuggestForm, setShowSuggestForm] = useState(false);
+
   useEffect(() => {
     const paramCat = searchParams.get('categoria') || '';
     const paramSort = searchParams.get('ordem');
+    const paramQ = searchParams.get('q');
     if (paramCat !== categorySlug) {
       setCategorySlug(paramCat);
     }
     if (paramSort === 'oldest' || paramSort === 'title_asc' || paramSort === 'newest') {
       setSortOrder(paramSort);
     }
+    if (paramQ !== null && paramQ !== search) {
+      setSearch(paramQ);
+    }
   }, [searchParams]);
 
   const representations = useMemo(() => getUniqueRepresentations(clips), [clips]);
+
+  const baseFilteredClips = useMemo(
+    () =>
+      filterAndSortClips(clips, {
+        search: '',
+        productionType,
+        categorySlug,
+        representation,
+        sortOrder,
+      }),
+    [clips, productionType, categorySlug, representation, sortOrder]
+  );
 
   const filteredClips = useMemo(
     () =>
@@ -48,6 +68,13 @@ export function CatalogPage() {
       }),
     [clips, search, productionType, categorySlug, representation, sortOrder]
   );
+
+  const trimmedSearch = search.trim();
+
+  const similarClips = useMemo(() => {
+    if (!trimmedSearch || filteredClips.length > 0) return [];
+    return findSimilarClips(baseFilteredClips, trimmedSearch, 8);
+  }, [baseFilteredClips, trimmedSearch, filteredClips.length]);
 
   const hasActiveFilters =
     Boolean(search.trim()) ||
@@ -220,45 +247,96 @@ export function CatalogPage() {
           ))}
         </div>
       ) : filteredClips.length === 0 ? (
-        <div className="mt-10 glass-panel rounded-3xl py-16 px-6 text-center max-w-2xl mx-auto">
-          <Film className="w-10 h-10 text-[#60a5fa]/80 mx-auto mb-4" aria-hidden="true" />
-          <h2 className="font-serif text-3xl text-[#f4f7fb]">
-            {clips.length === 0
-              ? 'Nenhum filme ou série publicado ainda'
-              : 'Nenhum título encontrado aqui'}
-          </h2>
-          <p className="mt-2.5 text-sm text-[#9db0cb] max-w-md mx-auto leading-relaxed">
-            {clips.length === 0
-              ? 'Este catálogo exibe apenas publicações reais. Acesse o painel administrativo para cadastrar o primeiro filme ou série.'
-              : activeCategoryName
-              ? `A categoria “${activeCategoryName}” ainda não possui títulos com os filtros atuais.`
-              : 'Tente buscar por outro personagem, título ou limpe os filtros para ver todo o catálogo.'}
-          </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="px-5 py-2.5 text-sm font-medium bg-white/[0.08] border border-white/15 text-[#f4f7fb] rounded-xl hover:bg-white/[0.14] transition-colors"
-              >
-                Limpar filtros
-              </button>
-            )}
-            {clips.length === 0 && (
-              <Link
-                to="/admin"
-                className="px-5 py-2.5 text-sm font-semibold text-[#050811] bg-[#f4f7fb] rounded-xl shadow-lg hover:bg-white transition-all"
-              >
-                Ir para o Painel Admin
-              </Link>
-            )}
-          </div>
+        <div className="mt-10 space-y-8">
+          {similarClips.length > 0 ? (
+            <div className="space-y-4">
+              <div className="glass-panel rounded-2xl px-5 py-4 flex items-center gap-2.5 text-sm text-[#cbd9ec]">
+                <Sparkles className="w-4 h-4 text-[#38bdf8] shrink-0" aria-hidden="true" />
+                <span>
+                  Não encontramos exatamente <strong className="text-white">“{trimmedSearch}”</strong>. Você quis dizer:
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+                {similarClips.map(({ item: clip }) => (
+                  <ClipCard key={`similar-${clip.id}`} clip={clip} />
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="glass-panel rounded-3xl py-12 px-6 text-center max-w-2xl mx-auto">
+              <Film className="w-10 h-10 text-[#60a5fa]/80 mx-auto mb-4" aria-hidden="true" />
+              <h2 className="font-serif text-3xl text-[#f4f7fb]">
+                {clips.length === 0
+                  ? 'Nenhum filme ou série publicado ainda'
+                  : trimmedSearch
+                  ? `Não encontramos “${trimmedSearch}”`
+                  : 'Nenhum título encontrado aqui'}
+              </h2>
+              <p className="mt-2.5 text-sm text-[#9db0cb] max-w-md mx-auto leading-relaxed">
+                {clips.length === 0
+                  ? 'Este catálogo exibe apenas publicações reais. Acesse o painel administrativo para cadastrar o primeiro filme ou série.'
+                  : activeCategoryName
+                  ? `A categoria “${activeCategoryName}” ainda não possui títulos com os filtros atuais.`
+                  : 'Confira se o nome está certo ou envie uma sugestão abaixo para a curadoria adicionar.'}
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="px-5 py-2.5 text-sm font-medium bg-white/[0.08] border border-white/15 text-[#f4f7fb] rounded-xl hover:bg-white/[0.14] transition-colors"
+                  >
+                    Limpar filtros
+                  </button>
+                )}
+                {clips.length === 0 && (
+                  <Link
+                    to="/admin"
+                    className="px-5 py-2.5 text-sm font-semibold text-[#050811] bg-[#f4f7fb] rounded-xl shadow-lg hover:bg-white transition-all"
+                  >
+                    Ir para o Painel Admin
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+
+          {clips.length > 0 && (
+            <div className="max-w-2xl mx-auto">
+              <SuggestTitleForm initialTitle={trimmedSearch} />
+            </div>
+          )}
         </div>
       ) : (
-        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
-          {filteredClips.map((clip) => (
-            <ClipCard key={clip.id} clip={clip} />
-          ))}
+        <div className="mt-8 space-y-10">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+            {filteredClips.map((clip) => (
+              <ClipCard key={clip.id} clip={clip} />
+            ))}
+          </div>
+
+          <div className="max-w-2xl mx-auto">
+            {showSuggestForm ? (
+              <SuggestTitleForm
+                initialTitle={trimmedSearch}
+                onCancel={() => setShowSuggestForm(false)}
+              />
+            ) : (
+              <div className="glass-panel rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs sm:text-sm text-[#9db0cb]">
+                  Não encontrou o filme ou série que procura?
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowSuggestForm(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-xl bg-[#3b82f6]/18 border border-[#38bdf8]/35 text-[#dbeafe] hover:text-white hover:bg-[#3b82f6]/28 transition-colors whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5 text-[#38bdf8]" aria-hidden="true" />
+                  Sugerir um título
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

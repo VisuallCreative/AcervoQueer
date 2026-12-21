@@ -172,6 +172,18 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidSuggestion(data) {
+      return data.keys().hasAll(['title', 'productionType', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'productionType', 'note', 'contact', 'status', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        data.productionType in ['filme', 'serie'] &&
+        isValidOptionalString(data, 'note', 400) &&
+        isValidOptionalString(data, 'contact', 120) &&
+        data.status in ['pending', 'added'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     match /clips/{clipId} {
       allow list: if true;
       allow get: if isValidId(clipId);
@@ -265,6 +277,25 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
       allow list: if false;
       allow write: if false;
+    }
+
+    match /suggestions/{suggestionId} {
+      allow list: if isSignedIn() && isAdmin();
+      allow get: if isSignedIn() && isValidId(suggestionId) && isAdmin();
+      allow create: if isValidId(suggestionId) &&
+        isValidSuggestion(incoming()) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(suggestionId) &&
+        isAdmin() &&
+        isValidSuggestion(incoming()) &&
+        incoming().title == existing().title &&
+        incoming().productionType == existing().productionType &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(suggestionId) && isAdmin();
     }
 
     match /test/{docId} {
