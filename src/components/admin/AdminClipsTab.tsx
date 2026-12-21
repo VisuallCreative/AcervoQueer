@@ -19,7 +19,8 @@ import {
   extractDriveFolderViaServer,
   updateClip,
 } from '../../services/catalogService';
-import { ClipItem, DriveCheckResult, DriveFolderEntry, ProductionType } from '../../types';
+import { ClipItem, DriveCheckResult, DriveFolderEntry, EndingType, ProductionType } from '../../types';
+import { ENDING_TYPE_LABELS } from '../../utils/advancedFilters';
 import { resolvePrimaryVideoUrl } from '../../utils/audioOptions';
 import {
   CONTENT_WARNING_OPTIONS,
@@ -52,6 +53,10 @@ const EMPTY_FORM: ClipInput = {
   year: '',
   duration: '',
   curatorNote: '',
+  country: '',
+  endingType: 'none',
+  isUpcoming: false,
+  releaseDate: '',
   isFeatured: false,
   isDemo: false,
   contentWarning: 'none',
@@ -141,6 +146,10 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
       year: clip.year,
       duration: clip.duration,
       curatorNote: clip.curatorNote,
+      country: clip.country || '',
+      endingType: clip.endingType || 'none',
+      isUpcoming: Boolean(clip.isUpcoming),
+      releaseDate: clip.releaseDate || '',
       isFeatured: clip.isFeatured,
       isDemo: clip.isDemo,
       contentWarning: clip.contentWarning || 'none',
@@ -735,6 +744,68 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
               onChange={(e) => setForm({ ...form, duration: e.target.value })}
               placeholder="02:45"
               className="w-full h-11 px-3.5 bg-[#060d1c] border border-white/15 rounded-md text-sm text-[#f0f5fc] font-mono tabular-nums focus:outline-none focus:border-[#3b82f6]"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div>
+            <label htmlFor="clip-country" className="block text-xs font-medium text-[#c5d4e8] mb-1.5">
+              País de origem (opcional)
+            </label>
+            <input
+              id="clip-country"
+              type="text"
+              maxLength={80}
+              value={form.country || ''}
+              onChange={(e) => setForm({ ...form, country: e.target.value })}
+              placeholder="Ex.: Brasil, França"
+              className="w-full h-11 px-3.5 bg-[#060d1c] border border-white/15 rounded-md text-sm text-[#f0f5fc] focus:outline-none focus:border-[#3b82f6]"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="clip-ending" className="block text-xs font-medium text-[#c5d4e8] mb-1.5">
+              Tipo de final (opcional)
+            </label>
+            <select
+              id="clip-ending"
+              value={form.endingType || 'none'}
+              onChange={(e) => setForm({ ...form, endingType: e.target.value as EndingType })}
+              className="w-full h-11 px-3.5 bg-[#060d1c] border border-white/15 rounded-md text-sm text-[#f0f5fc] focus:outline-none focus:border-[#3b82f6]"
+            >
+              {(Object.keys(ENDING_TYPE_LABELS) as EndingType[]).map((key) => (
+                <option key={key} value={key}>
+                  {ENDING_TYPE_LABELS[key]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-end">
+            <label className="inline-flex items-center gap-2.5 h-11 px-3.5 rounded-md bg-[#060d1c] border border-white/15 text-xs font-medium text-[#c5d4e8] cursor-pointer w-full">
+              <input
+                type="checkbox"
+                checked={Boolean(form.isUpcoming)}
+                onChange={(e) => setForm({ ...form, isUpcoming: e.target.checked })}
+                className="w-4 h-4 accent-[#38bdf8]"
+              />
+              Próxima estreia
+            </label>
+          </div>
+
+          <div>
+            <label htmlFor="clip-release-date" className="block text-xs font-medium text-[#c5d4e8] mb-1.5">
+              Data de estreia (opcional)
+            </label>
+            <input
+              id="clip-release-date"
+              type="text"
+              maxLength={40}
+              value={form.releaseDate || ''}
+              onChange={(e) => setForm({ ...form, releaseDate: e.target.value })}
+              placeholder="Ex.: Março/2027"
+              className="w-full h-11 px-3.5 bg-[#060d1c] border border-white/15 rounded-md text-sm text-[#f0f5fc] focus:outline-none focus:border-[#3b82f6]"
             />
           </div>
         </div>

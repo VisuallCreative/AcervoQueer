@@ -19,6 +19,10 @@
         "year": { "type": "string", "maxLength": 10 },
         "duration": { "type": "string", "maxLength": 20 },
         "curatorNote": { "type": "string", "maxLength": 400 },
+        "country": { "type": "string", "maxLength": 80 },
+        "endingType": { "type": "string", "enum": ["none", "happy", "bittersweet", "open", "tragic"] },
+        "isUpcoming": { "type": "boolean" },
+        "releaseDate": { "type": "string", "maxLength": 40 },
         "embeddable": { "type": "boolean" },
         "isFeatured": { "type": "boolean" },
         "isDemo": { "type": "boolean" },
@@ -132,6 +136,53 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "productionType", "status", "createdAt", "updatedAt"]
+    },
+    "UserLibrary": {
+      "title": "UserLibrary",
+      "description": "Favoritos, listas personalizadas, assistidos, notas, histórico de buscas e preferências de notificação do usuário.",
+      "type": "object",
+      "properties": {
+        "favorites": { "type": "array" },
+        "watchLater": { "type": "array" },
+        "watched": { "type": "array" },
+        "ratings": { "type": "object" },
+        "customLists": { "type": "array" },
+        "searchHistory": { "type": "array" },
+        "readNotificationIds": { "type": "array" },
+        "notificationPrefs": { "type": "object" },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["favorites", "watchLater", "watched", "ratings", "customLists", "searchHistory", "readNotificationIds", "notificationPrefs", "updatedAt"]
+    },
+    "ClipEngagement": {
+      "title": "ClipEngagement",
+      "description": "Registro por usuário (sem dados pessoais) de favorito, assistido e nota 0-10 para o ranking real da comunidade.",
+      "type": "object",
+      "properties": {
+        "clipId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "favorite": { "type": "boolean" },
+        "watched": { "type": "boolean" },
+        "rating": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clipId", "uid", "favorite", "watched", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Comunicados administrativos, novidades e avisos de estreia.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "kind": { "type": "string", "enum": ["new_title", "release", "update", "announcement", "editorial"] },
+        "clipId": { "type": "string", "maxLength": 128 },
+        "href": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "kind", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -158,6 +209,18 @@
     "/suggestions/{suggestionId}": {
       "schema": { "$ref": "#/entities/TitleSuggestion" },
       "description": "Sugestões de títulos enviadas pelo público; criação pública validada e leitura/gestão restritas a administradores."
+    },
+    "/users/{uid}/preferences/library": {
+      "schema": { "$ref": "#/entities/UserLibrary" },
+      "description": "Biblioteca pessoal privada do visitante autenticado."
+    },
+    "/clipEngagement/{engagementId}": {
+      "schema": { "$ref": "#/entities/ClipEngagement" },
+      "description": "Engajamento comunitário por título e usuário (leitura pública, escrita apenas do próprio UID)."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Comunicados e novidades editoriais (leitura pública, escrita apenas admin)."
     }
   }
 }

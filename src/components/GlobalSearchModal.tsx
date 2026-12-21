@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Plus, Search, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Clock, Plus, Search, Sparkles, X } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
+import { useLibrary } from '../context/LibraryContext';
 import { hasContentWarning } from '../utils/contentWarning';
 import { searchCatalogFuzzy } from '../utils/fuzzySearch';
 import { PosterImage } from './PosterImage';
@@ -14,6 +15,7 @@ interface GlobalSearchModalProps {
 
 export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
   const { clips, recommendations } = useCatalog();
+  const { library, addSearchQuery, removeSearchQuery } = useLibrary();
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
@@ -56,6 +58,9 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
   if (!open) return null;
 
   const goToCatalogSearch = () => {
+    if (trimmedQuery) {
+      addSearchQuery(trimmedQuery);
+    }
     const target = trimmedQuery ? `/catalogo?q=${encodeURIComponent(trimmedQuery)}` : '/catalogo';
     onClose();
     navigate(target);
@@ -129,27 +134,71 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                 onCancel={() => setShowSuggestForm(false)}
               />
             ) : (
-              <div className="py-6 text-center space-y-4">
-                <p className="text-sm text-[#9db0cb] max-w-md mx-auto leading-relaxed">
-                  Digite o nome do filme, série ou personagem. Mesmo que você erre uma letra ou acento, mostramos os títulos parecidos.
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={goToCatalogSearch}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-xl bg-white/[0.07] border border-white/15 text-[#f4f7fb] hover:bg-white/[0.12] transition-colors"
-                  >
-                    Explorar catálogo completo
-                    <ArrowRight className="w-3.5 h-3.5 text-[#38bdf8]" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowSuggestForm(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-xl bg-[#3b82f6]/18 border border-[#38bdf8]/35 text-[#dbeafe] hover:text-white hover:bg-[#3b82f6]/28 transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-[#38bdf8]" aria-hidden="true" />
-                    Sugerir um título
-                  </button>
+              <div className="py-5 space-y-5">
+                {library.searchHistory.length > 0 && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7dd3fc]">
+                        <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                        Pesquisas recentes
+                      </span>
+                      <Link
+                        to="/historico"
+                        onClick={onClose}
+                        className="text-[11px] text-[#9db0cb] hover:text-white transition-colors"
+                      >
+                        Ver histórico
+                      </Link>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {library.searchHistory.slice(0, 8).map((entry) => (
+                        <div
+                          key={entry.query}
+                          className="inline-flex items-center gap-1 pl-3 pr-1.5 py-1.5 rounded-xl bg-white/[0.06] border border-sky-200/15 text-xs text-[#e6eef8]"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setQuery(entry.query)}
+                            className="hover:text-[#38bdf8] transition-colors"
+                          >
+                            {entry.query}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeSearchQuery(entry.query)}
+                            aria-label={`Remover pesquisa ${entry.query}`}
+                            className="w-5 h-5 rounded-md flex items-center justify-center text-[#9db0cb] hover:text-white hover:bg-white/10"
+                          >
+                            <X className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="text-center space-y-4">
+                  <p className="text-sm text-[#9db0cb] max-w-md mx-auto leading-relaxed">
+                    Digite o nome do filme, série ou personagem. Mesmo que você erre uma letra ou acento, mostramos os títulos parecidos.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={goToCatalogSearch}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-xl bg-white/[0.07] border border-white/15 text-[#f4f7fb] hover:bg-white/[0.12] transition-colors"
+                    >
+                      Busca avançada no catálogo
+                      <ArrowRight className="w-3.5 h-3.5 text-[#38bdf8]" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowSuggestForm(true)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-xl bg-[#3b82f6]/18 border border-[#38bdf8]/35 text-[#dbeafe] hover:text-white hover:bg-[#3b82f6]/28 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#38bdf8]" aria-hidden="true" />
+                      Sugerir um título
+                    </button>
+                  </div>
                 </div>
               </div>
             )
@@ -166,7 +215,10 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                       <Link
                         key={clip.id}
                         to={`/trecho/${clip.id}`}
-                        onClick={onClose}
+                        onClick={() => {
+                          if (trimmedQuery) addSearchQuery(trimmedQuery);
+                          onClose();
+                        }}
                         className="flex items-center gap-3 p-2 rounded-xl hover:bg-white/[0.08] border border-transparent hover:border-sky-200/15 transition-all group"
                       >
                         <div className="w-11 h-16 rounded-lg overflow-hidden shrink-0">

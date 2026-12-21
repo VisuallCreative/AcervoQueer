@@ -4,6 +4,7 @@ import { ArrowRight, Clock, Film, Play, Plus, X } from 'lucide-react';
 import { ClipCard } from '../components/ClipCard';
 import { HeroCarousel } from '../components/HeroCarousel';
 import { HorizontalRow } from '../components/HorizontalRow';
+import { PersonalizedRecommendationsSection } from '../components/PersonalizedRecommendationsSection';
 import { PosterImage } from '../components/PosterImage';
 import { useCatalog } from '../context/CatalogContext';
 import {
@@ -77,15 +78,23 @@ export function HomePage() {
           <h2 className="font-serif text-2xl sm:text-3xl font-medium text-[#f4f7fb]">
             Continuar assistindo
           </h2>
-          {continueWatching.length > 0 && (
-            <button
-              type="button"
-              onClick={clearHistory}
-              className="text-xs font-medium text-[#9db0cb] hover:text-white transition-colors whitespace-nowrap shrink-0"
+          <div className="flex items-center gap-4 shrink-0">
+            <Link
+              to="/historico"
+              className="text-xs font-medium text-[#38bdf8] hover:text-white transition-colors whitespace-nowrap"
             >
-              Limpar histórico
-            </button>
-          )}
+              Ver histórico
+            </Link>
+            {continueWatching.length > 0 && (
+              <button
+                type="button"
+                onClick={clearHistory}
+                className="text-xs font-medium text-[#9db0cb] hover:text-white transition-colors whitespace-nowrap"
+              >
+                Limpar
+              </button>
+            )}
+          </div>
         </div>
 
         {continueWatching.length === 0 ? (
@@ -157,6 +166,9 @@ export function HomePage() {
           </HorizontalRow>
         )}
       </section>
+
+      {/* Recomendações personalizadas */}
+      <PersonalizedRecommendationsSection compact />
 
       {/* Filmes e séries no acervo (linha horizontal) */}
       <section className="max-w-7xl mx-auto pt-12 sm:pt-14">

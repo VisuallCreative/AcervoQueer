@@ -3,13 +3,14 @@ import { useSearchParams } from 'react-router-dom';
 import { Lock, LogOut, ShieldCheck } from 'lucide-react';
 import { AdminCategoriesTab } from '../components/admin/AdminCategoriesTab';
 import { AdminClipsTab } from '../components/admin/AdminClipsTab';
+import { AdminNotificationsTab } from '../components/admin/AdminNotificationsTab';
 import { AdminRecsTab } from '../components/admin/AdminRecsTab';
 import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
 import { AdminSuggestionsTab } from '../components/admin/AdminSuggestionsTab';
 import { useCatalog } from '../context/CatalogContext';
 import { formatAuthErrorMessage } from '../utils/authErrors';
 
-type AdminTab = 'clips' | 'recs' | 'categories' | 'suggestions' | 'settings';
+type AdminTab = 'clips' | 'recs' | 'categories' | 'suggestions' | 'notifications' | 'settings';
 
 export function AdminPage() {
   const [searchParams] = useSearchParams();
@@ -28,6 +29,7 @@ export function AdminPage() {
     if (requestedTab === 'categorias') setActiveTab('categories');
     else if (requestedTab === 'recomendacoes') setActiveTab('recs');
     else if (requestedTab === 'sugestoes') setActiveTab('suggestions');
+    else if (requestedTab === 'notificacoes') setActiveTab('notifications');
     else if (requestedTab === 'configuracoes') setActiveTab('settings');
     else if (requestedTab === 'titulos') setActiveTab('clips');
   }, [editClipId, requestedTab]);
@@ -144,6 +146,7 @@ export function AdminPage() {
             { id: 'recs', label: 'Recomendações' },
             { id: 'categories', label: 'Categorias' },
             { id: 'suggestions', label: 'Sugestões' },
+            { id: 'notifications', label: 'Notificações' },
             { id: 'settings', label: 'Destaques e canais' },
           ] as const
         ).map((tab) => (
@@ -169,6 +172,7 @@ export function AdminPage() {
         {activeTab === 'recs' && <AdminRecsTab />}
         {activeTab === 'categories' && <AdminCategoriesTab />}
         {activeTab === 'suggestions' && <AdminSuggestionsTab />}
+        {activeTab === 'notifications' && <AdminNotificationsTab />}
         {activeTab === 'settings' && <AdminSettingsTab />}
       </div>
     </div>

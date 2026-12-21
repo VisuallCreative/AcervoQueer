@@ -1,11 +1,13 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, BookmarkCheck, Clock, Film, Folder, Pencil, Play, RotateCcw } from 'lucide-react';
+import { ClipActionBar } from '../components/ClipActionBar';
 import { ClipCard } from '../components/ClipCard';
 import { RecommendationCard } from '../components/RecommendationCard';
 import { ShareLinkButton } from '../components/ShareLinkButton';
 import { VideoPlayer, VideoPlayerEpisodeNav } from '../components/VideoPlayer';
 import { useCatalog } from '../context/CatalogContext';
+import { getEndingTypeLabel } from '../utils/advancedFilters';
 import { formatAudioSummary } from '../utils/audioOptions';
 import { getRelatedClips, getSimilarRecommendations } from '../utils/catalogFilters';
 import {
@@ -320,6 +322,9 @@ export function ClipDetailPage() {
         {activePlayerClip && <VideoPlayer clip={activePlayerClip} episodeNav={episodeNav} />}
       </section>
 
+      {/* Ações pessoais e avaliação da comunidade */}
+      <ClipActionBar clipId={clip.id} clipTitle={clip.title} />
+
       {/* Temporadas e episódios (quando cadastrados) */}
       {episodesList.length > 0 && (
         <section
@@ -539,6 +544,29 @@ export function ClipDetailPage() {
               <dt className="text-xs text-[#9db0cb] mb-1">Representatividade</dt>
               <dd className="text-[#f4f7fb] break-words">{clip.representation}</dd>
             </div>
+
+            {clip.country && (
+              <div className="py-4">
+                <dt className="text-xs text-[#9db0cb] mb-1">País de origem</dt>
+                <dd className="text-[#f4f7fb] break-words">{clip.country}</dd>
+              </div>
+            )}
+
+            {getEndingTypeLabel(clip.endingType) && (
+              <div className="py-4">
+                <dt className="text-xs text-[#9db0cb] mb-1">Tipo de final</dt>
+                <dd className="text-[#f4f7fb] break-words">{getEndingTypeLabel(clip.endingType)}</dd>
+              </div>
+            )}
+
+            {clip.isUpcoming && (
+              <div className="py-4">
+                <dt className="text-xs text-[#9db0cb] mb-1">Estreia prevista</dt>
+                <dd className="text-[#7dd3fc] font-medium break-words">
+                  {clip.releaseDate || 'Em breve'}
+                </dd>
+              </div>
+            )}
 
             <div className="pt-4">
               <dt className="text-xs text-[#9db0cb] mb-1">Categorias</dt>

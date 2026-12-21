@@ -1,27 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LogIn, LogOut, Menu, Search, ShieldCheck, User as UserIcon, X } from 'lucide-react';
+import { Bell, Clock, Heart, LogIn, LogOut, Menu, Search, ShieldCheck, Sparkles, User as UserIcon, X } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
+import { useLibrary } from '../context/LibraryContext';
 import { formatAuthErrorMessage } from '../utils/authErrors';
 import { GlobalSearchModal } from './GlobalSearchModal';
+import { NotificationsDrawer } from './NotificationsDrawer';
 
 const NAV_LINKS = [
   { to: '/', label: 'Início' },
   { to: '/catalogo', label: 'Catálogo' },
-  { to: '/recomendacoes', label: 'Recomendações' },
-  { to: '/categorias', label: 'Categorias' },
+  { to: '/novidades', label: 'Novidades' },
+  { to: '/ranking', label: 'Ranking' },
+  { to: '/minha-lista', label: 'Minha lista' },
 ];
 
 export function Navbar() {
   const location = useLocation();
   const { user, isAdmin, authReady, signInWithGoogle, signOutUser } = useCatalog();
+  const { unreadCount } = useLibrary();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -38,6 +44,9 @@ export function Navbar() {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setMenuOpen(false);
+      }
+      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
+        setNotifOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -102,11 +111,12 @@ export function Navbar() {
               ))}
             </nav>
 
-            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setMobileOpen(false);
+                  setNotifOpen(false);
                   setSearchOpen(true);
                 }}
                 aria-label="Buscar filme ou série"
@@ -115,6 +125,35 @@ export function Navbar() {
                 <Search className="w-4 h-4 text-[#38bdf8]" aria-hidden="true" />
                 <span className="hidden lg:inline text-xs font-medium">Buscar</span>
               </button>
+
+              <div className="relative" ref={notifRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setMenuOpen(false);
+                    setNotifOpen((prev) => !prev);
+                  }}
+                  aria-label={
+                    unreadCount > 0
+                      ? `Notificações (${unreadCount} não lidas)`
+                      : 'Notificações'
+                  }
+                  aria-expanded={notifOpen}
+                  className="relative inline-flex items-center justify-center w-10 h-10 rounded-xl border border-sky-200/20 bg-white/[0.06] text-[#dbeafe] hover:text-white hover:bg-white/[0.12] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+                >
+                  <Bell className="w-4 h-4 text-[#7dd3fc]" aria-hidden="true" />
+                  {unreadCount > 0 && (
+                    <span
+                      className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#38bdf8] text-[#050811] text-[10px] font-mono font-bold leading-[18px] text-center tabular-nums ring-2 ring-[#061024] shadow-sm"
+                      aria-hidden="true"
+                    >
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </button>
+                <NotificationsDrawer open={notifOpen} onClose={() => setNotifOpen(false)} />
+              </div>
 
               {authReady && !user && (
                 <button
@@ -165,6 +204,43 @@ export function Navbar() {
                         </p>
                         <p className="text-[11px] text-[#9db0cb] truncate">{user.email}</p>
                       </div>
+
+                      <Link
+                        to="/minha-lista"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#cbd9ec] rounded-xl hover:bg-white/10 hover:text-white transition-colors"
+                      >
+                        <Heart className="w-4 h-4 text-rose-300" aria-hidden="true" />
+                        Favoritos e listas
+                      </Link>
+                      <Link
+                        to="/historico"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#cbd9ec] rounded-xl hover:bg-white/10 hover:text-white transition-colors"
+                      >
+                        <Clock className="w-4 h-4 text-[#38bdf8]" aria-hidden="true" />
+                        Histórico
+                      </Link>
+                      <Link
+                        to="/recomendacoes"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#cbd9ec] rounded-xl hover:bg-white/10 hover:text-white transition-colors"
+                      >
+                        <Sparkles className="w-4 h-4 text-violet-300" aria-hidden="true" />
+                        Recomendações
+                      </Link>
+                      <Link
+                        to="/notificacoes"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#cbd9ec] rounded-xl hover:bg-white/10 hover:text-white transition-colors"
+                      >
+                        <Bell className="w-4 h-4 text-[#7dd3fc]" aria-hidden="true" />
+                        Notificações
+                      </Link>
 
                       {isAdmin && (
                         <Link
@@ -225,6 +301,34 @@ export function Navbar() {
                     {link.label}
                   </Link>
                 ))}
+                <Link
+                  to="/historico"
+                  onClick={() => setMobileOpen(false)}
+                  className="px-3.5 py-2.5 text-sm font-medium text-[#9db0cb] hover:text-white hover:bg-white/5 rounded-xl transition-colors"
+                >
+                  Histórico
+                </Link>
+                <Link
+                  to="/recomendacoes"
+                  onClick={() => setMobileOpen(false)}
+                  className="px-3.5 py-2.5 text-sm font-medium text-[#9db0cb] hover:text-white hover:bg-white/5 rounded-xl transition-colors"
+                >
+                  Recomendações
+                </Link>
+                <Link
+                  to="/categorias"
+                  onClick={() => setMobileOpen(false)}
+                  className="px-3.5 py-2.5 text-sm font-medium text-[#9db0cb] hover:text-white hover:bg-white/5 rounded-xl transition-colors"
+                >
+                  Categorias
+                </Link>
+                <Link
+                  to="/notificacoes"
+                  onClick={() => setMobileOpen(false)}
+                  className="px-3.5 py-2.5 text-sm font-medium text-[#9db0cb] hover:text-white hover:bg-white/5 rounded-xl transition-colors"
+                >
+                  Notificações {unreadCount > 0 ? `(${unreadCount})` : ''}
+                </Link>
 
                 {user ? (
                   <div className="mt-2 pt-2 border-t border-white/10 space-y-1.5">

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
+import { PersonalizedRecommendationsSection } from '../components/PersonalizedRecommendationsSection';
 import { RecommendationCard } from '../components/RecommendationCard';
 import { useCatalog } from '../context/CatalogContext';
 import { ProductionType } from '../types';
@@ -15,13 +16,15 @@ export function RecommendationsPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-10 sm:pt-14">
-      <div className="pb-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
+      <PersonalizedRecommendationsSection />
+
+      <div className="pt-14 pb-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div>
           <p className="text-xs tracking-[0.14em] text-[#38bdf8] mb-2">Curadoria autoral</p>
-          <h1 className="font-serif text-4xl sm:text-5xl font-medium text-[#f4f7fb] leading-tight">
-            Recomendações de filmes e séries
-          </h1>
-          <p className="mt-3 text-sm sm:text-base text-[#9db0cb] max-w-2xl leading-relaxed">
+          <h2 className="font-serif text-3xl sm:text-4xl font-medium text-[#f4f7fb] leading-tight">
+            Indicações editoriais
+          </h2>
+          <p className="mt-2 text-sm text-[#9db0cb] max-w-2xl leading-relaxed">
             Obras escolhidas a dedo pela sensibilidade, construção de personagens e impacto cultural na representatividade LGBTQIAPN+.
           </p>
         </div>

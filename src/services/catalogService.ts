@@ -24,17 +24,23 @@ import {
   OperationType,
 } from '../lib/firebase';
 import {
+  AppNotificationItem,
   CategoryItem,
+  ClipEngagementItem,
   ClipItem,
   DriveCheckResult,
   DriveFolderItemsResult,
+  EndingType,
+  NotificationKind,
   ProductionType,
   RecommendationItem,
   SeriesEpisodeItem,
   SiteSettings,
   TitleSuggestionItem,
   TitleSuggestionStatus,
+  UserLibraryState,
 } from '../types';
+import { sanitizeLibraryState } from '../utils/userLibrary';
 import {
   ContentWarningType,
   hasContentWarning,
@@ -122,6 +128,16 @@ function mapClipDoc(id: string, data: Record<string, unknown>): ClipItem {
     year: String(data.year || ''),
     duration: String(data.duration || ''),
     curatorNote: String(data.curatorNote || ''),
+    country: typeof data.country === 'string' ? data.country : '',
+    endingType:
+      data.endingType === 'happy' ||
+      data.endingType === 'bittersweet' ||
+      data.endingType === 'open' ||
+      data.endingType === 'tragic'
+        ? data.endingType
+        : 'none',
+    isUpcoming: Boolean(data.isUpcoming),
+    releaseDate: typeof data.releaseDate === 'string' ? data.releaseDate : '',
     embeddable: Boolean(data.embeddable),
     isFeatured: Boolean(data.isFeatured),
     isDemo: Boolean(data.isDemo),
@@ -285,6 +301,10 @@ export interface ClipInput {
   year: string;
   duration: string;
   curatorNote: string;
+  country?: string;
+  endingType?: EndingType;
+  isUpcoming?: boolean;
+  releaseDate?: string;
   isFeatured: boolean;
   isDemo: boolean;
   contentWarning?: ContentWarningType;
@@ -353,6 +373,10 @@ export async function createClip(input: ClipInput, authorId: string): Promise<st
     year: clampString(input.year, 10),
     duration: clampString(input.duration, 20),
     curatorNote: clampString(input.curatorNote, 400),
+    ...(input.country?.trim() ? { country: clampString(input.country, 80) } : {}),
+    ...(input.endingType && input.endingType !== 'none' ? { endingType: input.endingType } : {}),
+    ...(input.isUpcoming ? { isUpcoming: true } : {}),
+    ...(input.releaseDate?.trim() ? { releaseDate: clampString(input.releaseDate, 40) } : {}),
     embeddable: Boolean(parsed.embeddable),
     isFeatured: Boolean(input.isFeatured),
     isDemo: Boolean(input.isDemo),
@@ -401,6 +425,16 @@ export async function updateClip(clipId: string, input: ClipInput): Promise<void
     year: clampString(input.year, 10),
     duration: clampString(input.duration, 20),
     curatorNote: clampString(input.curatorNote, 400),
+    country: clampString(input.country, 80),
+    endingType:
+      input.endingType === 'happy' ||
+      input.endingType === 'bittersweet' ||
+      input.endingType === 'open' ||
+      input.endingType === 'tragic'
+        ? input.endingType
+        : ('none' as const),
+    isUpcoming: Boolean(input.isUpcoming),
+    releaseDate: clampString(input.releaseDate, 40),
     embeddable: Boolean(parsed.embeddable),
     isFeatured: Boolean(input.isFeatured),
     isDemo: Boolean(input.isDemo),
@@ -1101,6 +1135,164 @@ export async function deleteTitleSuggestion(suggestionId: string): Promise<void>
     await deleteDoc(doc(db, 'suggestions', suggestionId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `suggestions/${suggestionId}`);
+  }
+}
+
+export async function fetchUserLibrary(uid: string): Promise<UserLibraryState | null> {
+  if (!uid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'preferences', 'library'));
+    if (!snap.exists()) return null;
+    return sanitizeLibraryState(snap.data());
+  } catch {
+    return null;
+  }
+}
+
+export async function saveUserLibrary(uid: string, state: UserLibraryState): Promise<void> {
+  if (!uid) return;
+  try {
+    await setDoc(doc(db, 'users', uid, 'preferences', 'library'), {
+      favorites: state.favorites.slice(0, 300),
+      watchLater: state.watchLater.slice(0, 300),
+      watched: state.watched.slice(0, 300),
+      ratings: state.ratings,
+      customLists: state.customLists.slice(0, 20),
+      searchHistory: state.searchHistory.slice(0, 25),
+      readNotificationIds: state.readNotificationIds.slice(0, 250),
+      notificationPrefs: state.notificationPrefs,
+      updatedAtMs: state.updatedAtMs || Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Graceful fallback when Firestore rules are not yet published
+  }
+}
+
+export async function fetchClipEngagements(): Promise<ClipEngagementItem[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'clipEngagement'), limit(300)));
+    return snap.docs
+      .map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          clipId: typeof data.clipId === 'string' ? data.clipId : '',
+          uid: typeof data.uid === 'string' ? data.uid : '',
+          favorite: Boolean(data.favorite),
+          watched: Boolean(data.watched),
+          rating:
+            typeof data.rating === 'number' && Number.isFinite(data.rating)
+              ? Math.max(0, Math.min(10, Math.round(data.rating)))
+              : null,
+          updatedAtMs: toMs(data.updatedAt),
+        };
+      })
+      .filter((item) => Boolean(item.clipId));
+  } catch {
+    return [];
+  }
+}
+
+export async function upsertClipEngagement(
+  uid: string,
+  clipId: string,
+  payload: { favorite: boolean; watched: boolean; rating: number | null }
+): Promise<void> {
+  if (!uid || !clipId) return;
+  const engagementId = `${clipId}_${uid}`.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!payload.favorite && !payload.watched && payload.rating === null) {
+    try {
+      await deleteDoc(doc(db, 'clipEngagement', engagementId));
+    } catch {
+      // Ignore if not found or rules pending
+    }
+    return;
+  }
+  try {
+    await setDoc(doc(db, 'clipEngagement', engagementId), {
+      clipId: clampString(clipId, 128),
+      uid: clampString(uid, 128),
+      favorite: Boolean(payload.favorite),
+      watched: Boolean(payload.watched),
+      rating:
+        payload.rating === null || !Number.isFinite(payload.rating)
+          ? null
+          : Math.max(0, Math.min(10, Math.round(payload.rating))),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Graceful fallback when Firestore rules are not yet published
+  }
+}
+
+function mapNotificationDoc(id: string, data: Record<string, unknown>): AppNotificationItem {
+  const rawKind = data.kind;
+  const kind: NotificationKind =
+    rawKind === 'new_title' ||
+    rawKind === 'release' ||
+    rawKind === 'update' ||
+    rawKind === 'announcement' ||
+    rawKind === 'editorial'
+      ? rawKind
+      : 'announcement';
+
+  return {
+    id,
+    title: String(data.title || ''),
+    message: String(data.message || ''),
+    kind,
+    clipId: typeof data.clipId === 'string' && data.clipId ? data.clipId : undefined,
+    href: typeof data.href === 'string' && data.href ? data.href : undefined,
+    source: 'admin',
+    createdAtMs: toMs(data.createdAt),
+  };
+}
+
+export async function fetchNotifications(): Promise<AppNotificationItem[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'notifications'), limit(60)));
+    return snap.docs
+      .map((d) => mapNotificationDoc(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  } catch {
+    return [];
+  }
+}
+
+export interface NotificationInput {
+  title: string;
+  message: string;
+  kind: NotificationKind;
+  clipId?: string;
+  href?: string;
+}
+
+export async function createNotification(input: NotificationInput): Promise<string> {
+  const notifId = makeDocId('notif');
+  const payload = {
+    title: clampString(input.title, 140),
+    message: clampString(input.message, 600),
+    kind: input.kind,
+    ...(input.clipId?.trim() ? { clipId: clampString(input.clipId, 128) } : {}),
+    ...(input.href?.trim() ? { href: clampString(input.href, 300) } : {}),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'notifications', notifId), payload);
+    return notifId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `notifications/${notifId}`);
+  }
+}
+
+export async function deleteNotification(notifId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'notifications', notifId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `notifications/${notifId}`);
   }
 }
 

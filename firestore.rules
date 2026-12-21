@@ -85,7 +85,8 @@ service cloud.firestore {
           'title', 'productionType', 'seasonEpisode', 'videoUrl', 'videoSource',
           'videoUrlSubtitled', 'videoUrlDubbed', 'episodes',
           'driveFileId', 'posterUrl', 'description', 'characters', 'categoryIds',
-          'representation', 'year', 'duration', 'curatorNote', 'embeddable',
+          'representation', 'year', 'duration', 'curatorNote', 'country',
+          'endingType', 'isUpcoming', 'releaseDate', 'embeddable',
           'isFeatured', 'isDemo', 'contentWarning', 'contentWarningNote',
           'authorId', 'createdAt', 'updatedAt'
         ]) &&
@@ -106,6 +107,10 @@ service cloud.firestore {
         isValidOptionalString(data, 'year', 10) &&
         isValidOptionalString(data, 'duration', 20) &&
         isValidOptionalString(data, 'curatorNote', 400) &&
+        isValidOptionalString(data, 'country', 80) &&
+        (!('endingType' in data) || data.endingType in ['none', 'happy', 'bittersweet', 'open', 'tragic']) &&
+        (!('isUpcoming' in data) || data.isUpcoming is bool) &&
+        isValidOptionalString(data, 'releaseDate', 40) &&
         data.embeddable is bool &&
         data.isFeatured is bool &&
         data.isDemo is bool &&
@@ -184,6 +189,53 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidUserLibrary(data) {
+      return data.keys().hasAll([
+          'favorites', 'watchLater', 'watched', 'ratings', 'customLists',
+          'searchHistory', 'readNotificationIds', 'notificationPrefs', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'favorites', 'watchLater', 'watched', 'ratings', 'customLists',
+          'searchHistory', 'readNotificationIds', 'notificationPrefs',
+          'updatedAtMs', 'updatedAt'
+        ]) &&
+        data.favorites is list && data.favorites.size() <= 300 &&
+        data.watchLater is list && data.watchLater.size() <= 300 &&
+        data.watched is list && data.watched.size() <= 300 &&
+        data.ratings is map && data.ratings.size() <= 300 &&
+        data.customLists is list && data.customLists.size() <= 20 &&
+        data.searchHistory is list && data.searchHistory.size() <= 25 &&
+        data.readNotificationIds is list && data.readNotificationIds.size() <= 250 &&
+        data.notificationPrefs is map &&
+        data.notificationPrefs.keys().hasOnly(['new_title', 'release', 'update', 'announcement', 'editorial']) &&
+        (!('updatedAtMs' in data) || (data.updatedAtMs is number && data.updatedAtMs >= 0)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClipEngagement(data, engagementId) {
+      return data.keys().hasAll(['clipId', 'uid', 'favorite', 'watched', 'rating', 'updatedAt']) &&
+        data.keys().hasOnly(['clipId', 'uid', 'favorite', 'watched', 'rating', 'updatedAt']) &&
+        data.clipId is string && isValidId(data.clipId) &&
+        data.uid is string && data.uid == request.auth.uid &&
+        engagementId == (data.clipId + '_' + request.auth.uid) &&
+        data.favorite is bool &&
+        data.watched is bool &&
+        (data.rating == null || (data.rating is number && data.rating >= 0 && data.rating <= 10)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'message', 'kind', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'message', 'kind', 'clipId', 'href', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.message is string && data.message.size() >= 2 && data.message.size() <= 600 &&
+        data.kind in ['new_title', 'release', 'update', 'announcement', 'editorial'] &&
+        isValidOptionalString(data, 'clipId', 128) &&
+        isValidOptionalString(data, 'href', 300) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     match /clips/{clipId} {
       allow list: if true;
       allow get: if isValidId(clipId);
@@ -201,7 +253,8 @@ service cloud.firestore {
           'title', 'productionType', 'seasonEpisode', 'videoUrl', 'videoSource',
           'videoUrlSubtitled', 'videoUrlDubbed', 'episodes',
           'driveFileId', 'posterUrl', 'description', 'characters', 'categoryIds',
-          'representation', 'year', 'duration', 'curatorNote', 'embeddable',
+          'representation', 'year', 'duration', 'curatorNote', 'country',
+          'endingType', 'isUpcoming', 'releaseDate', 'embeddable',
           'isFeatured', 'isDemo', 'contentWarning', 'contentWarningNote', 'updatedAt'
         ]);
       allow delete: if isSignedIn() && isValidId(clipId) && isAdmin();
@@ -296,6 +349,43 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
       allow delete: if isSignedIn() && isValidId(suggestionId) && isAdmin();
+    }
+
+    match /users/{uid}/preferences/{docId} {
+      allow get: if isSignedIn() && isValidId(uid) && docId == 'library' && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if isSignedIn() && isValidId(uid) && docId == 'library' &&
+        request.auth.uid == uid &&
+        isValidUserLibrary(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isSignedIn() && isValidId(uid) && docId == 'library' && request.auth.uid == uid;
+    }
+
+    match /clipEngagement/{engagementId} {
+      allow list: if true;
+      allow get: if isValidId(engagementId);
+      allow create, update: if isSignedIn() && isValidId(engagementId) &&
+        isValidClipEngagement(incoming(), engagementId) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isSignedIn() && isValidId(engagementId) &&
+        existing().uid == request.auth.uid;
+    }
+
+    match /notifications/{notificationId} {
+      allow list: if true;
+      allow get: if isValidId(notificationId);
+      allow create: if isSignedIn() && isValidId(notificationId) &&
+        isAdmin() &&
+        isValidNotification(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(notificationId) &&
+        isAdmin() &&
+        isValidNotification(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'kind', 'clipId', 'href', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(notificationId) && isAdmin();
     }
 
     match /test/{docId} {

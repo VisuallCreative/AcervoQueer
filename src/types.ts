@@ -3,6 +3,10 @@ import { VideoSource } from './utils/videoParser';
 
 export type ProductionType = 'filme' | 'serie';
 
+export type EndingType = 'none' | 'happy' | 'bittersweet' | 'open' | 'tragic';
+
+export type DurationBucket = 'all' | 'short' | 'medium' | 'long' | 'series';
+
 export interface SeriesEpisodeItem {
   id: string;
   season: string;
@@ -31,6 +35,10 @@ export interface ClipItem {
   year: string;
   duration: string;
   curatorNote: string;
+  country?: string;
+  endingType?: EndingType;
+  isUpcoming?: boolean;
+  releaseDate?: string;
   embeddable: boolean;
   isFeatured: boolean;
   isDemo: boolean;
@@ -82,14 +90,96 @@ export interface SiteSettings {
   tiktokUrl: string;
 }
 
-export type SortOrder = 'newest' | 'oldest' | 'title_asc';
+export type SortOrder =
+  | 'newest'
+  | 'oldest'
+  | 'title_asc'
+  | 'top_rated'
+  | 'most_favorited'
+  | 'most_watched';
 
 export interface CatalogFilterState {
   search: string;
   productionType: 'all' | ProductionType;
   categorySlug: string;
   representation: string;
+  country?: string;
+  year?: string;
+  durationBucket?: DurationBucket;
+  endingType?: 'all' | EndingType;
+  minRating?: number;
   sortOrder: SortOrder;
+}
+
+export interface CustomList {
+  id: string;
+  name: string;
+  description?: string;
+  clipIds: string[];
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface SearchHistoryEntry {
+  query: string;
+  searchedAt: number;
+}
+
+export type NotificationKind =
+  | 'new_title'
+  | 'release'
+  | 'update'
+  | 'announcement'
+  | 'editorial';
+
+export interface NotificationPrefs {
+  new_title: boolean;
+  release: boolean;
+  update: boolean;
+  announcement: boolean;
+  editorial: boolean;
+}
+
+export interface UserLibraryState {
+  favorites: string[];
+  watchLater: string[];
+  watched: string[];
+  ratings: Record<string, number>;
+  customLists: CustomList[];
+  searchHistory: SearchHistoryEntry[];
+  readNotificationIds: string[];
+  notificationPrefs: NotificationPrefs;
+  updatedAtMs: number;
+}
+
+export interface ClipEngagementItem {
+  id: string;
+  clipId: string;
+  uid: string;
+  favorite: boolean;
+  watched: boolean;
+  rating: number | null;
+  updatedAtMs: number;
+}
+
+export interface CommunityStatSummary {
+  clipId: string;
+  favoritesCount: number;
+  watchedCount: number;
+  ratingCount: number;
+  averageRating: number | null;
+  recentScore: number;
+}
+
+export interface AppNotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  kind: NotificationKind;
+  clipId?: string;
+  href?: string;
+  source: 'admin' | 'catalog';
+  createdAtMs: number;
 }
 
 export interface DriveCheckResult {
