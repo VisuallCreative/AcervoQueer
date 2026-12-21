@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, SkipForward } from 'lucide-react';
+import { ArrowRight, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import {
   CUTSCENE_DURATION_MS,
   CutsceneAct,
   getCutsceneAct,
   getCutsceneProgress,
 } from '../utils/launchCutscene';
+import {
+  CutsceneAudioEngine,
+  CutsceneAudioStatus,
+  createCutsceneAudioEngine,
+} from '../utils/cutsceneAudio';
 
 interface LaunchCutsceneProps {
   onComplete: () => void;
@@ -35,19 +40,74 @@ interface Sparkle {
 
 export function LaunchCutscene({ onComplete, isPreview = false }: LaunchCutsceneProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const audioRef = useRef<CutsceneAudioEngine | null>(null);
   const completedRef = useRef(false);
   const [act, setAct] = useState<CutsceneAct>('awakening');
   const [progress, setProgress] = useState(0);
   const [fadingOut, setFadingOut] = useState(false);
+  const [audioStatus, setAudioStatus] = useState<CutsceneAudioStatus>('blocked');
 
   const finish = useCallback(() => {
     if (completedRef.current) return;
     completedRef.current = true;
+    audioRef.current?.playConfirm();
+    audioRef.current?.dispose(420);
     setFadingOut(true);
     window.setTimeout(() => {
       onComplete();
     }, 520);
   }, [onComplete]);
+
+  // Initialize cinematic Web Audio soundtrack
+  useEffect(() => {
+    const engine = createCutsceneAudioEngine((nextStatus) => {
+      setAudioStatus(nextStatus);
+    });
+    audioRef.current = engine;
+    setAudioStatus(engine.getStatus());
+    void engine.startOrResume();
+
+    return () => {
+      engine.dispose(260);
+      if (audioRef.current === engine) {
+        audioRef.current = null;
+      }
+    };
+  }, []);
+
+  // Trigger musical cue on each act transition
+  useEffect(() => {
+    audioRef.current?.playAct(act);
+  }, [act]);
+
+  // Unlock audio automatically on first user gesture when browser blocks autoplay
+  useEffect(() => {
+    if (audioStatus !== 'blocked') return;
+
+    const handleGesture = (event: Event) => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest('[data-audio-toggle="true"]')
+      ) {
+        return;
+      }
+      void audioRef.current?.startOrResume();
+    };
+
+    window.addEventListener('pointerdown', handleGesture, { passive: true });
+    window.addEventListener('touchstart', handleGesture, { passive: true });
+    window.addEventListener('keydown', handleGesture);
+    return () => {
+      window.removeEventListener('pointerdown', handleGesture);
+      window.removeEventListener('touchstart', handleGesture);
+      window.removeEventListener('keydown', handleGesture);
+    };
+  }, [audioStatus]);
+
+  const handleToggleAudio = useCallback(() => {
+    void audioRef.current?.toggleMute();
+  }, []);
 
   // Timeline driver (honors prefers-reduced-motion)
   useEffect(() => {
@@ -174,6 +234,8 @@ export function LaunchCutscene({ onComplete, isPreview = false }: LaunchCutscene
       role="dialog"
       aria-modal="true"
       aria-label="Abertura oficial do Acervo Queer"
+      data-audio-status={audioStatus}
+      data-act={act}
       className={`fixed inset-0 z-50 bg-[#03060f] text-[#f4f7fb] flex flex-col items-center justify-center overflow-hidden select-none transition-opacity duration-500 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
@@ -213,12 +275,42 @@ export function LaunchCutscene({ onComplete, isPreview = false }: LaunchCutscene
         }`}
       />
 
-      {/* Skip control (always visible) */}
+      {/* Sound & Skip controls (always visible) */}
       <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-20 flex items-center gap-2">
         {isPreview && (
           <span className="hidden sm:inline-block px-2.5 py-1 rounded-full bg-white/[0.08] border border-sky-200/20 text-[11px] font-medium text-[#bae6fd]">
             Prévia
           </span>
+        )}
+        {audioStatus !== 'unsupported' && (
+          <button
+            type="button"
+            data-audio-toggle="true"
+            onClick={handleToggleAudio}
+            aria-pressed={audioStatus === 'active'}
+            aria-label={
+              audioStatus === 'active'
+                ? 'Silenciar som da abertura'
+                : 'Ativar som da abertura'
+            }
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-medium backdrop-blur-md transition-all ${
+              audioStatus === 'blocked'
+                ? 'bg-[#38bdf8]/20 hover:bg-[#38bdf8]/30 border-[#38bdf8]/45 text-[#e0f2fe]'
+                : 'bg-white/[0.08] hover:bg-white/[0.16] border-white/15 text-[#dbeafe] hover:text-white'
+            }`}
+          >
+            {audioStatus === 'active' ? (
+              <>
+                <Volume2 className="w-3.5 h-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                <span>Som</span>
+              </>
+            ) : (
+              <>
+                <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Ativar som</span>
+              </>
+            )}
+          </button>
         )}
         <button
           type="button"

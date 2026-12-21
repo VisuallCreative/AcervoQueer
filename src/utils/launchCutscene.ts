@@ -1,4 +1,5 @@
-export const CUTSCENE_STORAGE_KEY = 'acervo_queer_launch_cutscene_v1';
+export const CUTSCENE_VERSION = 2;
+export const CUTSCENE_STORAGE_KEY = `acervo_queer_launch_cutscene_v${CUTSCENE_VERSION}`;
 export const CUTSCENE_DURATION_MS = 9200;
 
 export type CutsceneAct = 'awakening' | 'brand' | 'manifesto' | 'welcome';

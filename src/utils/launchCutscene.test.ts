@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   CUTSCENE_DURATION_MS,
+  CUTSCENE_STORAGE_KEY,
   CUTSCENE_THRESHOLDS,
+  CUTSCENE_VERSION,
   getCutsceneAct,
   getCutsceneProgress,
   shouldPlayCutsceneOnLaunch,
@@ -51,5 +53,11 @@ describe('launchCutscene', () => {
       }),
       true
     );
+  });
+
+  it('uses v2 storage key so everyone who saw v1 rewatches the cutscene', () => {
+    assert.ok(CUTSCENE_VERSION >= 2);
+    assert.equal(CUTSCENE_STORAGE_KEY, `acervo_queer_launch_cutscene_v${CUTSCENE_VERSION}`);
+    assert.notEqual(CUTSCENE_STORAGE_KEY, 'acervo_queer_launch_cutscene_v1');
   });
 });
