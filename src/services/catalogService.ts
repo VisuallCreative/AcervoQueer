@@ -20,7 +20,6 @@ import {
 import {
   createLegacyFirestoreSession,
   db,
-  FIREBASE_CONFIG,
   handleFirestoreError,
   OperationType,
 } from '../lib/firebase';
@@ -42,17 +41,12 @@ import {
   normalizeContentWarning,
 } from '../utils/contentWarning';
 import {
-  buildDriveFileMetaUrl,
   buildDriveFolderFallbackResult,
-  buildDriveFolderListUrl,
-  classifyDriveApiError,
-  dedupeDriveVideos,
   isJsonContentType,
   isValidDriveFolderId,
-  parseDriveApiFileList,
 } from '../utils/driveFolderApi';
 import { isValidPosterDataUrl, MAX_POSTER_DATA_URL_LENGTH } from '../utils/imageUpload';
-import { buildDriveCheckMessage, parseVideoLink, slugifyCategory } from '../utils/videoParser';
+import { parseVideoLink, slugifyCategory } from '../utils/videoParser';
 import { MAX_WATCH_HISTORY, WatchHistoryEntry } from '../utils/watchHistory';
 
 function toMs(val: unknown): number {
@@ -640,94 +634,37 @@ function cacheFolderResult(folderId: string, payload: DriveFolderItemsResult): v
   });
 }
 
-async function fetchDriveFolderListViaApi(
-  folderId: string,
-  apiKey: string,
-  folderName?: string
-): Promise<
-  | { kind: 'ok'; videos: DriveFolderItemsResult['videos']; subfolders: DriveFolderItemsResult['subfolders'] }
-  | { kind: 'permission_required' | 'not_found' | 'service_disabled' | 'unknown' }
-> {
-  const response = await fetch(buildDriveFolderListUrl(folderId, apiKey));
-  if (!response.ok) {
-    const errBody = await response.json().catch(() => null);
-    return { kind: classifyDriveApiError(response.status, errBody) };
-  }
-  const data = (await response.json().catch(() => null)) as { files?: unknown } | null;
-  if (!data) return { kind: 'unknown' };
-  const parsed = parseDriveApiFileList(data.files, folderName);
-  return { kind: 'ok', videos: parsed.videos, subfolders: parsed.subfolders };
-}
+export type ServerFolderExtractOutcome =
+  | { status: 'ok'; result: DriveFolderItemsResult }
+  | { status: 'unavailable' };
 
-async function fetchDriveFolderItemsViaApi(folderId: string): Promise<DriveFolderItemsResult> {
-  const apiKey = FIREBASE_CONFIG.apiKey;
-  if (!apiKey || !isValidDriveFolderId(folderId)) {
-    return buildDriveFolderFallbackResult(
-      folderId,
-      'not_found',
-      'ID da pasta do Google Drive inválido.'
-    );
+export async function extractDriveFolderViaServer(
+  folderId: string
+): Promise<ServerFolderExtractOutcome> {
+  const cleanId = folderId.trim();
+  if (!isValidDriveFolderId(cleanId)) {
+    return {
+      status: 'ok',
+      result: buildDriveFolderFallbackResult(
+        cleanId,
+        'not_found',
+        'ID da pasta do Google Drive inválido.'
+      ),
+    };
   }
 
   try {
-    const [listResult, metaResult] = await Promise.all([
-      fetchDriveFolderListViaApi(folderId, apiKey),
-      fetch(buildDriveFileMetaUrl(folderId, apiKey))
-        .then(async (res) => {
-          if (!res.ok) return null;
-          const json = (await res.json().catch(() => null)) as { name?: unknown } | null;
-          return typeof json?.name === 'string' && json.name.trim() ? json.name.trim() : null;
-        })
-        .catch(() => null),
-    ]);
-
-    if (listResult.kind !== 'ok') {
-      if (listResult.kind === 'service_disabled') {
-        return buildDriveFolderFallbackResult(
-          folderId,
-          'unknown',
-          'Não foi possível listar automaticamente os vídeos desta pasta agora.'
-        );
-      }
-      return buildDriveFolderFallbackResult(
-        folderId,
-        listResult.kind,
-        buildDriveCheckMessage(listResult.kind)
-      );
-    }
-
-    let videos = listResult.videos;
-    if (videos.length === 0 && listResult.subfolders.length > 0) {
-      const targets = listResult.subfolders.slice(0, 6);
-      const nested = await Promise.all(
-        targets.map(async (sub) => {
-          const subRes = await fetchDriveFolderListViaApi(sub.id, apiKey, sub.name).catch(() => ({
-            kind: 'unknown' as const,
-          }));
-          if (subRes.kind !== 'ok') return [];
-          return subRes.videos;
-        })
-      );
-      videos = dedupeDriveVideos(nested.flat());
-    }
-
-    return {
-      status: videos.length > 0 ? 'ok' : 'empty',
-      folderId,
-      folderTitle: metaResult,
-      videos,
-      subfolders: listResult.subfolders,
-      message:
-        videos.length > 0
-          ? `${videos.length} vídeo(s) encontrado(s) na pasta.`
-          : 'Nenhum arquivo de vídeo foi encontrado diretamente nesta pasta.',
-    };
-  } catch {
-    return buildDriveFolderFallbackResult(
-      folderId,
-      'unknown',
-      'Não foi possível carregar os arquivos desta pasta agora.'
+    const response = await fetch(
+      `/api/drive/folder-items?folderId=${encodeURIComponent(cleanId)}`
     );
+    if (!response.ok || !isJsonContentType(response.headers.get('content-type'))) {
+      return { status: 'unavailable' };
+    }
+    const payload = (await response.json()) as DriveFolderItemsResult;
+    cacheFolderResult(cleanId, payload);
+    return { status: 'ok', result: payload };
+  } catch {
+    return { status: 'unavailable' };
   }
 }
 
@@ -781,22 +718,18 @@ export async function fetchDriveFolderItems(
     }
   }
 
-  try {
-    const response = await fetch(
-      `/api/drive/folder-items?folderId=${encodeURIComponent(cleanId)}`
-    );
-    if (response.ok && isJsonContentType(response.headers.get('content-type'))) {
-      const payload = (await response.json()) as DriveFolderItemsResult;
-      cacheFolderResult(cleanId, payload);
-      return payload;
-    }
-  } catch {
-    // Fall back to Google Drive API v3 on static hosts without /api routes
+  const serverOutcome = await extractDriveFolderViaServer(cleanId);
+  if (serverOutcome.status === 'ok') {
+    return serverOutcome.result;
   }
 
-  const fallbackResult = await fetchDriveFolderItemsViaApi(cleanId);
-  cacheFolderResult(cleanId, fallbackResult);
-  return fallbackResult;
+  // On static hosts without /api routes, Google Drive blocks anonymous API-key listing (403).
+  // Fall back quietly to the embedded folder view until the clip is converted to direct file links.
+  return buildDriveFolderFallbackResult(
+    cleanId,
+    'unknown',
+    'Exibindo pasta incorporada do Google Drive.'
+  );
 }
 
 export async function fetchUserWatchHistory(uid: string): Promise<WatchHistoryEntry[]> {

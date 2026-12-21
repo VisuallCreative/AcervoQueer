@@ -3,6 +3,8 @@ import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
+  FolderSync,
+  Loader2,
   Pencil,
   Plus,
   ShieldCheck,
@@ -14,9 +16,10 @@ import {
   ClipInput,
   createClip,
   deleteClip,
+  extractDriveFolderViaServer,
   updateClip,
 } from '../../services/catalogService';
-import { ClipItem, DriveCheckResult, ProductionType } from '../../types';
+import { ClipItem, DriveCheckResult, DriveFolderEntry, ProductionType } from '../../types';
 import { resolvePrimaryVideoUrl } from '../../utils/audioOptions';
 import {
   CONTENT_WARNING_OPTIONS,
@@ -24,6 +27,11 @@ import {
   getContentWarningBadge,
   hasContentWarning,
 } from '../../utils/contentWarning';
+import {
+  buildConvertedClipInput,
+  clipHasDriveFolders,
+  collectClipFolderIds,
+} from '../../utils/driveToEpisodes';
 import { parseVideoLink } from '../../utils/videoParser';
 import { PosterUploadField } from './PosterUploadField';
 import { SeriesEpisodesEditor } from './SeriesEpisodesEditor';
@@ -66,12 +74,21 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
     dubbed: DriveCheckResult | null;
   }>({ subtitled: null, dubbed: null });
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [pullingFormFolders, setPullingFormFolders] = useState(false);
+  const [batchConverting, setBatchConverting] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<string | null>(null);
+  const [batchFeedback, setBatchFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const loadedEditRef = useRef<string | null>(null);
 
   const subUrl = form.videoUrlSubtitled || '';
   const dubUrl = form.videoUrlDubbed || '';
   const parsedSub = useMemo(() => (subUrl.trim() ? parseVideoLink(subUrl) : null), [subUrl]);
   const parsedDub = useMemo(() => (dubUrl.trim() ? parseVideoLink(dubUrl) : null), [dubUrl]);
+  const formHasFolders = useMemo(() => clipHasDriveFolders(form), [form]);
+  const folderClips = useMemo(() => clips.filter((clip) => clipHasDriveFolders(clip)), [clips]);
 
   const toggleCategory = (slug: string) => {
     setForm((prev) => {
@@ -246,6 +263,158 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
       await refreshCatalog();
     } catch {
       setFeedback({ type: 'error', text: 'Não foi possível excluir este título.' });
+    }
+  };
+
+  const handlePullFormFolders = async () => {
+    setFeedback(null);
+    const folderIds = collectClipFolderIds(form);
+    if (folderIds.length === 0) return;
+
+    setPullingFormFolders(true);
+    try {
+      const folderMap = new Map<string, DriveFolderEntry[]>();
+      for (const folderId of folderIds) {
+        const outcome = await extractDriveFolderViaServer(folderId);
+        if (outcome.status === 'unavailable') {
+          setFeedback({
+            type: 'error',
+            text: 'Use este botão dentro do preview do AI Studio para puxar os vídeos da pasta automaticamente.',
+          });
+          return;
+        }
+        folderMap.set(folderId, outcome.result.videos || []);
+      }
+
+      const syntheticClip: ClipItem = {
+        id: editingId || 'temp',
+        title: form.title,
+        productionType: form.productionType,
+        seasonEpisode: form.seasonEpisode,
+        videoUrl: form.videoUrl,
+        videoSource: 'gdrive',
+        videoUrlSubtitled: form.videoUrlSubtitled || '',
+        videoUrlDubbed: form.videoUrlDubbed || '',
+        episodes: form.episodes || [],
+        driveFileId: '',
+        posterUrl: form.posterUrl,
+        description: form.description,
+        characters: form.characters,
+        categoryIds: form.categoryIds,
+        representation: form.representation,
+        year: form.year,
+        duration: form.duration,
+        curatorNote: form.curatorNote,
+        embeddable: true,
+        isFeatured: form.isFeatured,
+        isDemo: form.isDemo,
+        contentWarning: form.contentWarning || 'none',
+        contentWarningNote: form.contentWarningNote || '',
+        authorId: user?.uid || '',
+        createdAtMs: 0,
+        updatedAtMs: 0,
+      };
+
+      const conversion = buildConvertedClipInput(syntheticClip, folderMap);
+      if (!conversion.changed) {
+        const detail =
+          conversion.warnings[0] ||
+          'Nenhum vídeo pôde ser puxado automaticamente desta pasta. Confira se ela está pública (“Qualquer pessoa com o link”).';
+        setFeedback({ type: 'error', text: detail });
+        return;
+      }
+
+      setForm((prev) => ({
+        ...prev,
+        videoUrl: conversion.input.videoUrl,
+        videoUrlSubtitled: conversion.input.videoUrlSubtitled,
+        videoUrlDubbed: conversion.input.videoUrlDubbed,
+        episodes: conversion.input.episodes,
+      }));
+      setDriveChecks({ subtitled: null, dubbed: null });
+
+      const countLabel =
+        form.productionType === 'serie'
+          ? `${conversion.input.episodes.length} episódio(s)`
+          : `${conversion.extractedCount} link(s) direto(s)`;
+      const extraWarning = conversion.warnings[0] ? ` ${conversion.warnings[0]}` : '';
+      setFeedback({
+        type: 'success',
+        text: `${countLabel} puxado(s) da pasta! Revise e clique em "${editingId ? 'Salvar alterações' : 'Publicar título'}".${extraWarning}`,
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: 'Erro ao ler a pasta do Google Drive. Tente novamente dentro do preview do AI Studio.',
+      });
+    } finally {
+      setPullingFormFolders(false);
+    }
+  };
+
+  const handleBatchConvertFolders = async () => {
+    if (folderClips.length === 0 || batchConverting) return;
+    setBatchFeedback(null);
+    setBatchConverting(true);
+    setBatchProgress(`Preparando ${folderClips.length} título(s)...`);
+
+    let convertedCount = 0;
+    let skippedCount = 0;
+    let failedCount = 0;
+    const sharedFolderCache = new Map<string, DriveFolderEntry[]>();
+
+    try {
+      for (let i = 0; i < folderClips.length; i += 1) {
+        const clip = folderClips[i];
+        setBatchProgress(`Convertendo ${i + 1}/${folderClips.length}: ${clip.title}`);
+
+        const folderIds = collectClipFolderIds(clip);
+        for (const folderId of folderIds) {
+          if (sharedFolderCache.has(folderId)) continue;
+          const outcome = await extractDriveFolderViaServer(folderId);
+          if (outcome.status === 'unavailable') {
+            setBatchFeedback({
+              type: 'error',
+              text: 'Use este botão dentro do preview do AI Studio para puxar os vídeos da pasta automaticamente.',
+            });
+            return;
+          }
+          sharedFolderCache.set(folderId, outcome.result.videos || []);
+        }
+
+        const conversion = buildConvertedClipInput(clip, sharedFolderCache);
+        if (!conversion.changed) {
+          skippedCount += 1;
+          continue;
+        }
+
+        try {
+          await updateClip(clip.id, conversion.input);
+          convertedCount += 1;
+        } catch {
+          failedCount += 1;
+        }
+      }
+
+      await refreshCatalog();
+
+      const parts: string[] = [];
+      if (convertedCount > 0) parts.push(`${convertedCount} título(s) convertido(s) para links diretos`);
+      if (skippedCount > 0) parts.push(`${skippedCount} mantido(s) como pasta`);
+      if (failedCount > 0) parts.push(`${failedCount} erro(s) ao salvar`);
+
+      setBatchFeedback({
+        type: convertedCount > 0 ? 'success' : 'error',
+        text: parts.join(' · ') || 'Nenhum título precisou ser convertido.',
+      });
+    } catch {
+      setBatchFeedback({
+        type: 'error',
+        text: 'Ocorreu um erro durante a conversão das pastas. Tente novamente.',
+      });
+    } finally {
+      setBatchConverting(false);
+      setBatchProgress(null);
     }
   };
 
@@ -452,6 +621,27 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
               )}
             </div>
           ))}
+
+          {formHasFolders && (
+            <div className="rounded-xl border border-sky-300/25 bg-[#0b1b33]/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-[#cbd9ec] leading-relaxed">
+                Detectamos pasta do Google Drive neste título. Puxe os links diretos para o player escuro funcionar em <span className="font-medium text-white">acervoqueer.site</span> sem depender de API.
+              </p>
+              <button
+                type="button"
+                onClick={handlePullFormFolders}
+                disabled={pullingFormFolders}
+                className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#3b82f6] text-white hover:bg-[#2563eb] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                {pullingFormFolders ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <FolderSync className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                {pullingFormFolders ? 'Puxando vídeos...' : 'Puxar vídeos da pasta'}
+              </button>
+            </div>
+          )}
 
           {form.productionType === 'serie' && (
             <SeriesEpisodesEditor
@@ -663,10 +853,67 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
       </form>
 
       {/* Lista */}
-      <div className="glass-panel rounded-3xl p-6 sm:p-8">
-        <h3 className="font-serif text-2xl text-[#f4f7fb] mb-4">
-          Filmes e séries cadastrados ({clips.length})
-        </h3>
+      <div className="glass-panel rounded-3xl p-6 sm:p-8 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-serif text-2xl text-[#f4f7fb]">
+            Filmes e séries cadastrados ({clips.length})
+          </h3>
+        </div>
+
+        {(folderClips.length > 0 || batchFeedback) && (
+          <div className="rounded-2xl border border-sky-300/25 bg-[#0b1b33]/70 p-4 space-y-3">
+            {folderClips.length > 0 && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-sm font-medium text-[#f4f7fb]">
+                    {folderClips.length} título(s) ainda usam pasta do Google Drive
+                  </p>
+                  <p className="text-xs text-[#9db0cb] leading-relaxed">
+                    Converta para links diretos uma única vez aqui no AI Studio para exibir o player escuro em acervoqueer.site (sem API nem plano pago).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleBatchConvertFolders}
+                  disabled={batchConverting}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-[#f4f7fb] text-[#050811] hover:bg-white disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {batchConverting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <FolderSync className="w-4 h-4" aria-hidden="true" />
+                  )}
+                  {batchConverting
+                    ? 'Convertendo...'
+                    : 'Converter títulos com pasta em links diretos'}
+                </button>
+              </div>
+            )}
+
+            {batchProgress && (
+              <p className="text-xs text-[#7dd3fc] font-mono truncate">{batchProgress}</p>
+            )}
+
+            {batchFeedback && (
+              <div
+                role="status"
+                className={`rounded-xl border px-3.5 py-2.5 text-xs flex items-start gap-2 ${
+                  batchFeedback.type === 'success'
+                    ? 'border-emerald-500/35 bg-emerald-950/25 text-emerald-200'
+                    : 'border-[#e879a9]/40 bg-[#1e1218] text-[#f5d0de]'
+                }`}
+              >
+                {batchFeedback.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                )}
+                <span>{batchFeedback.text}</span>
+              </div>
+            )}
+          </div>
+        )}
+
         {clips.length === 0 ? (
           <p className="text-sm text-[#9db0cb] py-4">
             Nenhum filme ou série cadastrado ainda. Use o formulário acima para publicar seu primeiro vídeo do Google Drive.
@@ -690,6 +937,7 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
                   {getContentWarningBadge(clip.contentWarning)
                     ? ` · ${getContentWarningBadge(clip.contentWarning)}`
                     : ''}
+                  {clipHasDriveFolders(clip) ? ' · Pasta do Drive' : ''}
                   {clip.videoSource === 'gdrive' && clip.driveFileId
                     ? ` · Drive ID: ${clip.driveFileId}`
                     : ''}

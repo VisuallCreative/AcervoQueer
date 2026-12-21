@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowLeft, BookmarkCheck, Clock, Film, Folder, Pencil, P
 import { ClipCard } from '../components/ClipCard';
 import { RecommendationCard } from '../components/RecommendationCard';
 import { ShareLinkButton } from '../components/ShareLinkButton';
-import { VideoPlayer } from '../components/VideoPlayer';
+import { VideoPlayer, VideoPlayerEpisodeNav } from '../components/VideoPlayer';
 import { useCatalog } from '../context/CatalogContext';
 import { formatAudioSummary } from '../utils/audioOptions';
 import { getRelatedClips, getSimilarRecommendations } from '../utils/catalogFilters';
@@ -92,6 +92,40 @@ export function ClipDetailPage() {
       videoUrlDubbed: activeEpisode.videoUrlDubbed || '',
     };
   }, [clip, activeEpisode]);
+
+  const activeEpisodeIndex = useMemo(() => {
+    if (!activeEpisode || episodesList.length === 0) return -1;
+    return episodesList.findIndex((ep) => ep.id === activeEpisode.id);
+  }, [episodesList, activeEpisode]);
+
+  const episodeNav = useMemo<VideoPlayerEpisodeNav | null>(() => {
+    if (!activeEpisode || episodesList.length <= 1 || activeEpisodeIndex === -1) return null;
+    const prevEp = activeEpisodeIndex > 0 ? episodesList[activeEpisodeIndex - 1] : null;
+    const nextEp =
+      activeEpisodeIndex < episodesList.length - 1 ? episodesList[activeEpisodeIndex + 1] : null;
+    const formatShort = (ep: typeof activeEpisode) =>
+      [ep.episode, ep.title].filter(Boolean).join(' · ') || ep.season || 'Episódio';
+
+    return {
+      label: formatShort(activeEpisode),
+      currentIndex: activeEpisodeIndex,
+      total: episodesList.length,
+      prevLabel: prevEp ? formatShort(prevEp) : undefined,
+      nextLabel: nextEp ? formatShort(nextEp) : undefined,
+      onPrev: prevEp
+        ? () => {
+            setActiveEpisodeId(prevEp.id);
+            setActiveSeason(prevEp.season.trim() || 'Episódios');
+          }
+        : undefined,
+      onNext: nextEp
+        ? () => {
+            setActiveEpisodeId(nextEp.id);
+            setActiveSeason(nextEp.season.trim() || 'Episódios');
+          }
+        : undefined,
+    };
+  }, [activeEpisode, episodesList, activeEpisodeIndex]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -282,8 +316,8 @@ export function ClipDetailPage() {
       )}
 
       {/* Player */}
-      <section id="player-section" aria-label="Reprodutor de vídeo">
-        {activePlayerClip && <VideoPlayer clip={activePlayerClip} />}
+      <section id="player-section" aria-label="Reprodutor de vídeo" className="scroll-mt-24">
+        {activePlayerClip && <VideoPlayer clip={activePlayerClip} episodeNav={episodeNav} />}
       </section>
 
       {/* Temporadas e episódios (quando cadastrados) */}
@@ -369,6 +403,9 @@ export function ClipDetailPage() {
                       {ep.title || ep.season || (isFolderEp ? 'Temporada completa' : 'Assistir')}
                     </p>
                   </div>
+                  {isSelected && (
+                    <span className="text-[11px] font-medium text-[#7dd3fc] shrink-0">Agora</span>
+                  )}
                 </button>
               );
             })}

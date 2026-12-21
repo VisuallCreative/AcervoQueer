@@ -1,41 +1,67 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Folder,
+  HelpCircle,
   LayoutGrid,
   List,
   Maximize2,
   Minimize2,
   Play,
+  RectangleHorizontal,
   RefreshCw,
   ShieldAlert,
   Subtitles,
   Volume2,
+  X,
 } from 'lucide-react';
 import { checkDriveLinkPermission, fetchDriveFolderItems } from '../services/catalogService';
 import { ClipItem, DriveCheckResult, DriveFolderItemsResult } from '../types';
 import { AudioVariant, getClipAudioOptions } from '../utils/audioOptions';
+import { hasContentWarning } from '../utils/contentWarning';
 import {
   filterDriveVideosByGroup,
   findMatchingEpisodeInGroup,
   getDriveFolderGroups,
 } from '../utils/driveFolderApi';
+import {
+  formatEpisodeCounter,
+  getAdjacentVideoId,
+  shouldHandlePlayerShortcut,
+} from '../utils/playerHelpers';
 import { parseVideoLink } from '../utils/videoParser';
+
+export interface VideoPlayerEpisodeNav {
+  label: string;
+  currentIndex: number;
+  total: number;
+  prevLabel?: string;
+  nextLabel?: string;
+  onPrev?: () => void;
+  onNext?: () => void;
+}
 
 interface VideoPlayerProps {
   clip: ClipItem;
+  episodeNav?: VideoPlayerEpisodeNav | null;
 }
 
-export function VideoPlayer({ clip }: VideoPlayerProps) {
+export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [iframeLoaded, setIframeLoaded] = useState(false);
+  const [loadSlow, setLoadSlow] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [theaterMode, setTheaterMode] = useState(false);
+  const [showTips, setShowTips] = useState(false);
   const [driveStatus, setDriveStatus] = useState<DriveCheckResult | null>(null);
   const [checkingDrive, setCheckingDrive] = useState(false);
 
   const [folderView, setFolderView] = useState<'list' | 'grid'>('list');
+  const [folderEpisodesLayout, setFolderEpisodesLayout] = useState<'grid' | 'list'>('grid');
   const [folderLoading, setFolderLoading] = useState(false);
   const [folderData, setFolderData] = useState<DriveFolderItemsResult | null>(null);
   const [activeFolderGroup, setActiveFolderGroup] = useState<string | null>(null);
@@ -59,8 +85,102 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
   const activeUrl = activeOption?.url || clip.videoUrl;
   const parsed = useMemo(() => parseVideoLink(activeUrl), [activeUrl]);
 
+  // All derived folder state hooks stay unconditionally above early returns
+  const folderVideos = useMemo(() => folderData?.videos ?? [], [folderData]);
+  const folderGroups = useMemo(() => getDriveFolderGroups(folderVideos), [folderVideos]);
+  const hasMultipleFolderGroups = folderGroups.length > 1;
+  const effectiveFolderGroup = hasMultipleFolderGroups
+    ? folderGroups.some((g) => g.key === activeFolderGroup)
+      ? activeFolderGroup
+      : folderGroups[0].key
+    : null;
+  const visibleFolderVideos = useMemo(
+    () => filterDriveVideosByGroup(folderVideos, effectiveFolderGroup),
+    [folderVideos, effectiveFolderGroup]
+  );
+  const singleSharedFolderName = useMemo(() => {
+    if (hasMultipleFolderGroups || visibleFolderVideos.length === 0) return null;
+    const first = visibleFolderVideos[0].folderName?.trim() || '';
+    if (!first) return null;
+    const allSame = visibleFolderVideos.every((v) => (v.folderName?.trim() || '') === first);
+    return allSame ? first : null;
+  }, [hasMultipleFolderGroups, visibleFolderVideos]);
+  const activeFolderVideo =
+    parsed.isFolder && folderVideos.length > 0
+      ? folderVideos.find((v) => v.id === activeFolderVideoId) ??
+        visibleFolderVideos[0] ??
+        folderVideos[0]
+      : null;
+
+  const activeFolderVideoIndex = activeFolderVideo
+    ? visibleFolderVideos.findIndex((v) => v.id === activeFolderVideo.id)
+    : -1;
+
+  const hasFolderEpisodeList = Boolean(activeFolderVideo && visibleFolderVideos.length > 1);
+  const prevFolderVideoId = hasFolderEpisodeList
+    ? getAdjacentVideoId(activeFolderVideo?.id ?? null, visibleFolderVideos, -1)
+    : null;
+  const nextFolderVideoId = hasFolderEpisodeList
+    ? getAdjacentVideoId(activeFolderVideo?.id ?? null, visibleFolderVideos, 1)
+    : null;
+
+  const canGoPrev = hasFolderEpisodeList ? Boolean(prevFolderVideoId) : Boolean(episodeNav?.onPrev);
+  const canGoNext = hasFolderEpisodeList ? Boolean(nextFolderVideoId) : Boolean(episodeNav?.onNext);
+  const showEpisodeNavButtons = hasFolderEpisodeList || Boolean(episodeNav && episodeNav.total > 1);
+
+  const counterText = hasFolderEpisodeList
+    ? formatEpisodeCounter(activeFolderVideoIndex, visibleFolderVideos.length)
+    : episodeNav && episodeNav.total > 1
+    ? formatEpisodeCounter(episodeNav.currentIndex, episodeNav.total)
+    : '';
+
+  const handleGoPrev = useCallback(() => {
+    if (hasFolderEpisodeList && prevFolderVideoId) {
+      setIframeLoaded(false);
+      setLoadSlow(false);
+      setActiveFolderVideoId(prevFolderVideoId);
+      return;
+    }
+    if (episodeNav?.onPrev) {
+      episodeNav.onPrev();
+    }
+  }, [hasFolderEpisodeList, prevFolderVideoId, episodeNav]);
+
+  const handleGoNext = useCallback(() => {
+    if (hasFolderEpisodeList && nextFolderVideoId) {
+      setIframeLoaded(false);
+      setLoadSlow(false);
+      setActiveFolderVideoId(nextFolderVideoId);
+      return;
+    }
+    if (episodeNav?.onNext) {
+      episodeNav.onNext();
+    }
+  }, [hasFolderEpisodeList, nextFolderVideoId, episodeNav]);
+
+  const handleReload = useCallback(() => {
+    setIframeLoaded(false);
+    setLoadSlow(false);
+    setReloadKey((k) => k + 1);
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    const el = containerRef.current;
+    if (!el) return;
+    try {
+      if (!document.fullscreenElement) {
+        await el.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Fullscreen may be restricted by browser iframe policy
+    }
+  }, []);
+
   useEffect(() => {
     setIframeLoaded(false);
+    setLoadSlow(false);
     setDriveStatus(null);
     setFolderData(null);
     setActiveFolderGroup(null);
@@ -142,7 +262,27 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
     return () => {
       cancelled = true;
     };
-  }, [activeUrl, parsed.isValid, parsed.source, parsed.isFolder, parsed.driveFileId, parsed.embedUrl, reloadKey]);
+  }, [
+    activeUrl,
+    parsed.isValid,
+    parsed.source,
+    parsed.isFolder,
+    parsed.driveFileId,
+    parsed.embedUrl,
+    reloadKey,
+  ]);
+
+  // Reveal gentle recovery buttons if iframe takes too long to respond
+  useEffect(() => {
+    if (iframeLoaded || folderLoading) {
+      setLoadSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setLoadSlow(true);
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [iframeLoaded, folderLoading, activeUrl, activeFolderVideoId, reloadKey]);
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -152,26 +292,40 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
   }, []);
 
-  const toggleFullscreen = async () => {
-    const el = containerRef.current;
-    if (!el) return;
-    try {
-      if (!document.fullscreenElement) {
-        await el.requestFullscreen();
-      } else {
-        await document.exitFullscreen();
+  // Lock page scroll subtly in theater mode and support Escape / C / F / [ / ]
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && theaterMode) {
+        setTheaterMode(false);
+        return;
       }
-    } catch {
-      // Fullscreen may be restricted by browser iframe policy
-    }
-  };
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!shouldHandlePlayerShortcut(e.target as HTMLElement | null)) return;
+
+      const lower = e.key.toLowerCase();
+      if (lower === 'c') {
+        setTheaterMode((prev) => !prev);
+      } else if (lower === 'f') {
+        void toggleFullscreen();
+      } else if (e.key === '[') {
+        if (canGoPrev) handleGoPrev();
+      } else if (e.key === ']') {
+        if (canGoNext) handleGoNext();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [theaterMode, toggleFullscreen, canGoPrev, canGoNext, handleGoPrev, handleGoNext]);
+
+  const warningBlur = hasContentWarning(clip.contentWarning);
+  const posterUrl = clip.posterUrl?.trim() || '';
 
   const audioSwitcher =
     audioOptions.length > 1 ? (
       <div
         role="tablist"
         aria-label="Opções de áudio e legenda"
-        className="glass-panel rounded-2xl p-1.5 inline-flex items-center gap-1"
+        className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#061024]/80 border border-sky-200/15"
       >
         {audioOptions.map((opt) => {
           const active = activeOption?.id === opt.id;
@@ -184,19 +338,20 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
               onClick={() => {
                 if (!active) {
                   setIframeLoaded(false);
+                  setLoadSlow(false);
                   setSelectedAudio(opt.id);
                 }
               }}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
                 active
-                  ? 'bg-[#3b82f6] text-white shadow-[0_8px_20px_-8px_rgba(56,189,248,0.65)]'
+                  ? 'bg-[#3b82f6] text-white shadow-[0_6px_18px_-8px_rgba(56,189,248,0.75)]'
                   : 'text-[#9db0cb] hover:text-white hover:bg-white/[0.06]'
               }`}
             >
               {opt.id === 'subtitled' ? (
-                <Subtitles className="w-4 h-4" aria-hidden="true" />
+                <Subtitles className="w-4 h-4 shrink-0" aria-hidden="true" />
               ) : (
-                <Volume2 className="w-4 h-4" aria-hidden="true" />
+                <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               )}
               {opt.label}
             </button>
@@ -205,15 +360,126 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
       </div>
     ) : null;
 
+  const folderGroupSwitcher =
+    hasMultipleFolderGroups && activeFolderVideo && !showRawFolder ? (
+      <div
+        role="tablist"
+        aria-label="Pastas de áudio e player"
+        className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#061024]/80 border border-sky-200/15"
+      >
+        {folderGroups.map((group) => {
+          const active = effectiveFolderGroup === group.key;
+          return (
+            <button
+              key={group.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                if (!active) {
+                  const targetVideos = filterDriveVideosByGroup(folderVideos, group.key);
+                  const nextVideo = findMatchingEpisodeInGroup(activeFolderVideo, targetVideos);
+                  setIframeLoaded(false);
+                  setLoadSlow(false);
+                  setActiveFolderGroup(group.key);
+                  if (nextVideo) {
+                    setActiveFolderVideoId(nextVideo.id);
+                  }
+                }
+              }}
+              className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
+                active
+                  ? 'bg-[#3b82f6] text-white shadow-[0_6px_18px_-8px_rgba(56,189,248,0.75)]'
+                  : 'text-[#9db0cb] hover:text-white hover:bg-white/[0.06]'
+              }`}
+            >
+              {group.kind === 'subtitled' ? (
+                <Subtitles className="w-4 h-4 shrink-0" aria-hidden="true" />
+              ) : group.kind === 'dubbed' ? (
+                <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Folder className="w-4 h-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{group.label}</span>
+              {group.count > 1 && (
+                <span
+                  className={
+                    active
+                      ? 'text-white/80 text-[11px] tabular-nums'
+                      : 'text-[#7e92b0] text-[11px] tabular-nums'
+                  }
+                >
+                  {group.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
+
+  const loadingBackdrop = (label: string, viewUrl?: string) => (
+    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center overflow-hidden bg-[#060f20] px-6 text-center">
+      {posterUrl && (
+        <img
+          src={posterUrl}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          className={`absolute inset-0 w-full h-full object-cover scale-110 opacity-25 transition-opacity duration-300 ${
+            warningBlur ? 'blur-2xl' : 'blur-xl'
+          }`}
+        />
+      )}
+      <div
+        className="absolute inset-0 bg-gradient-to-t from-[#050b18]/95 via-[#071226]/75 to-[#050b18]/85"
+        aria-hidden="true"
+      />
+      <div className="relative flex flex-col items-center gap-3.5 max-w-sm">
+        <div className="w-12 h-12 rounded-2xl bg-white/[0.07] border border-sky-200/20 backdrop-blur-md flex items-center justify-center shadow-[0_12px_32px_-8px_rgba(56,189,248,0.35)]">
+          <div className="w-6 h-6 rounded-full border-2 border-white/20 border-t-[#38bdf8] animate-spin" />
+        </div>
+        <div className="space-y-1">
+          <p className="text-sm font-medium text-[#f4f7fb]">{label}</p>
+          <p className="text-xs text-[#9db0cb]">Preparando reprodução incorporada</p>
+        </div>
+        {loadSlow && (
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={handleReload}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-white/10 border border-white/20 text-[#f4f7fb] hover:bg-white/20 transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              Recarregar
+            </button>
+            {viewUrl && (
+              <a
+                href={viewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#f4f7fb] text-[#050811] hover:bg-white transition-colors"
+              >
+                Abrir no Drive
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   if (!parsed.isValid) {
     return (
       <div className="space-y-3">
-        {audioSwitcher}
+        {audioSwitcher && <div className="flex flex-wrap items-center gap-2">{audioSwitcher}</div>}
         <div className="glass-panel rounded-3xl p-8 sm:p-12 text-center">
           <AlertTriangle className="w-10 h-10 text-[#e879a9] mx-auto mb-4" aria-hidden="true" />
           <h2 className="font-serif text-2xl text-[#f4f7fb]">Link de vídeo inválido</h2>
           <p className="mt-2 text-sm text-[#9db0cb] max-w-md mx-auto leading-relaxed">
-            {parsed.errorMessage || 'O endereço configurado para este filme ou episódio não pôde ser reproduzido.'}
+            {parsed.errorMessage ||
+              'O endereço configurado para este filme ou episódio não pôde ser reproduzido.'}
           </p>
         </div>
       </div>
@@ -230,7 +496,7 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
   if (!parsed.embeddable || !parsed.embedUrl) {
     return (
       <div className="space-y-3">
-        {audioSwitcher}
+        {audioSwitcher && <div className="flex flex-wrap items-center gap-2">{audioSwitcher}</div>}
         <div className="glass-panel rounded-3xl overflow-hidden">
           <div className="aspect-video w-full relative flex flex-col items-center justify-center p-8 text-center">
             <ExternalLink className="w-10 h-10 text-[#60a5fa] mb-4" aria-hidden="true" />
@@ -238,7 +504,8 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
               Reprodução externa disponível
             </h2>
             <p className="mt-2 text-sm text-[#9db0cb] max-w-md leading-relaxed">
-              O serviço onde este filme ou episódio está hospedado não permite incorporação direta. Use o botão abaixo para assistir com segurança em nova aba.
+              O serviço onde este filme ou episódio está hospedado não permite incorporação direta.
+              Use o botão abaixo para assistir com segurança em nova aba.
             </p>
             <a
               href={parsed.normalizedUrl}
@@ -255,85 +522,13 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
     );
   }
 
-  const folderVideos = folderData?.videos ?? [];
-  const folderGroups = useMemo(() => getDriveFolderGroups(folderVideos), [folderVideos]);
-  const hasMultipleFolderGroups = folderGroups.length > 1;
-  const effectiveFolderGroup =
-    hasMultipleFolderGroups
-      ? folderGroups.some((g) => g.key === activeFolderGroup)
-        ? activeFolderGroup
-        : folderGroups[0].key
-      : null;
-  const visibleFolderVideos = useMemo(
-    () => filterDriveVideosByGroup(folderVideos, effectiveFolderGroup),
-    [folderVideos, effectiveFolderGroup]
-  );
-  const activeFolderVideo =
-    parsed.isFolder && folderVideos.length > 0
-      ? folderVideos.find((v) => v.id === activeFolderVideoId) ??
-        visibleFolderVideos[0] ??
-        folderVideos[0]
-      : null;
-
-  const folderGroupSwitcher =
-    hasMultipleFolderGroups && activeFolderVideo && !showRawFolder ? (
-      <div
-        role="tablist"
-        aria-label="Pastas de áudio e player"
-        className="glass-panel rounded-2xl p-1.5 inline-flex flex-wrap items-center gap-1"
-      >
-        {folderGroups.map((group) => {
-          const active = effectiveFolderGroup === group.key;
-          return (
-            <button
-              key={group.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => {
-                if (!active) {
-                  const targetVideos = filterDriveVideosByGroup(folderVideos, group.key);
-                  const nextVideo = findMatchingEpisodeInGroup(activeFolderVideo, targetVideos);
-                  setIframeLoaded(false);
-                  setActiveFolderGroup(group.key);
-                  if (nextVideo) {
-                    setActiveFolderVideoId(nextVideo.id);
-                  }
-                }
-              }}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
-                active
-                  ? 'bg-[#3b82f6] text-white shadow-[0_8px_20px_-8px_rgba(56,189,248,0.65)]'
-                  : 'text-[#9db0cb] hover:text-white hover:bg-white/[0.06]'
-              }`}
-            >
-              {group.kind === 'subtitled' ? (
-                <Subtitles className="w-4 h-4" aria-hidden="true" />
-              ) : group.kind === 'dubbed' ? (
-                <Volume2 className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <Folder className="w-4 h-4" aria-hidden="true" />
-              )}
-              <span>{group.label}</span>
-              {group.count > 1 && (
-                <span className={active ? 'text-white/80 text-[11px]' : 'text-[#7e92b0] text-[11px]'}>
-                  ({group.count})
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    ) : null;
-
   if (parsed.isFolder && parsed.driveFileId && folderLoading) {
     return (
       <div className="space-y-3">
-        {audioSwitcher}
-        <div className="glass-panel rounded-3xl overflow-hidden bg-black/90">
-          <div className="aspect-video w-full flex flex-col items-center justify-center bg-[#081226] text-sm text-[#9db0cb]">
-            <div className="w-7 h-7 rounded-full border-2 border-white/15 border-t-[#60a5fa] animate-spin mb-3" />
-            <span>Buscando arquivo de vídeo na pasta...</span>
+        {audioSwitcher && <div className="flex flex-wrap items-center gap-2">{audioSwitcher}</div>}
+        <div className="glass-panel rounded-3xl overflow-hidden">
+          <div className="relative aspect-video w-full">
+            {loadingBackdrop('Buscando episódios na pasta...', parsed.normalizedUrl)}
           </div>
         </div>
       </div>
@@ -347,7 +542,7 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
 
     return (
       <div className="space-y-3">
-        {audioSwitcher}
+        {audioSwitcher && <div className="flex flex-wrap items-center gap-2">{audioSwitcher}</div>}
 
         {driveBlocked && (
           <div
@@ -363,11 +558,11 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
         )}
 
         <div className="glass-panel rounded-3xl overflow-hidden">
-          <div className="bg-white/[0.04] border-b border-white/10 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#f4f7fb] min-w-0">
+          <div className="bg-[#09152b]/90 border-b border-sky-200/15 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-[#f4f7fb] min-w-0">
               <Folder className="w-4 h-4 text-[#38bdf8] shrink-0" aria-hidden="true" />
               <span className="truncate">
-                Pasta no Drive{activeOption ? ` · ${activeOption.label}` : ''}
+                Pasta no Google Drive{activeOption ? ` · ${activeOption.label}` : ''}
               </span>
             </div>
 
@@ -377,21 +572,24 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
                   type="button"
                   onClick={() => {
                     setIframeLoaded(false);
+                    setLoadSlow(false);
                     setShowRawFolder(false);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-[#3b82f6] text-white hover:bg-[#2563eb] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#3b82f6] text-white hover:bg-[#2563eb] transition-colors whitespace-nowrap"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
                   Voltar ao player
                 </button>
               )}
-              <div className="inline-flex items-center p-0.5 rounded-lg bg-[#061024]/70 border border-sky-200/15">
+              <div className="inline-flex items-center p-0.5 rounded-lg bg-[#061024]/80 border border-sky-200/15">
                 <button
                   type="button"
                   onClick={() => setFolderView('list')}
                   aria-label="Visualizar em lista"
                   className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
-                    folderView === 'list' ? 'bg-[#3b82f6] text-white' : 'text-[#9db0cb] hover:text-white'
+                    folderView === 'list'
+                      ? 'bg-[#3b82f6] text-white'
+                      : 'text-[#9db0cb] hover:text-white'
                   }`}
                 >
                   <List className="w-3.5 h-3.5" aria-hidden="true" />
@@ -402,7 +600,9 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
                   onClick={() => setFolderView('grid')}
                   aria-label="Visualizar em grade"
                   className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
-                    folderView === 'grid' ? 'bg-[#3b82f6] text-white' : 'text-[#9db0cb] hover:text-white'
+                    folderView === 'grid'
+                      ? 'bg-[#3b82f6] text-white'
+                      : 'text-[#9db0cb] hover:text-white'
                   }`}
                 >
                   <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
@@ -415,19 +615,14 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-sky-200/20 bg-white/[0.06] text-[#cbd9ec] hover:text-white hover:bg-white/[0.12] transition-colors whitespace-nowrap"
               >
-                Abrir pasta no Drive
+                Abrir no Drive
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
             </div>
           </div>
 
           <div className="relative h-[460px] sm:h-[520px] w-full bg-white">
-            {!iframeLoaded && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#081226] z-10 text-sm text-[#9db0cb]">
-                <div className="w-7 h-7 rounded-full border-2 border-white/15 border-t-[#60a5fa] animate-spin mb-3" />
-                <span>Carregando pasta...</span>
-              </div>
-            )}
+            {!iframeLoaded && loadingBackdrop('Carregando pasta...', parsed.normalizedUrl)}
             <iframe
               key={`${clip.id}-${activeOption?.id ?? 'default'}-folder-${folderView}-${reloadKey}`}
               src={folderEmbedUrl}
@@ -439,13 +634,13 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
           </div>
         </div>
 
-        <p className="text-xs text-[#7e92b0] leading-relaxed px-1">
-          Clique em qualquer vídeo dentro da pasta acima para assistir ou{' '}
+        <p className="text-xs text-[#9db0cb] leading-relaxed px-1">
+          Toque em um arquivo acima para assistir ou{' '}
           <a
             href={parsed.normalizedUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[#cddbed] underline underline-offset-4 hover:text-white"
+            className="text-[#f4f7fb] underline underline-offset-4 hover:text-[#7dd3fc] transition-colors"
           >
             abra a pasta completa no Google Drive
           </a>
@@ -458,19 +653,41 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
   const effectiveEmbedUrl = activeFolderVideo ? activeFolderVideo.embedUrl : parsed.embedUrl;
   const effectiveViewUrl = activeFolderVideo ? activeFolderVideo.viewUrl : parsed.normalizedUrl;
 
-  return (
+  const nowPlayingLabel = activeFolderVideo
+    ? activeFolderVideo.displayName
+    : episodeNav?.label || clip.title;
+
+  const nowPlayingSource = activeFolderVideo
+    ? activeFolderVideo.folderName?.trim() || activeOption?.label || 'Google Drive'
+    : activeOption?.label || (parsed.source === 'gdrive' ? 'Google Drive' : parsed.source);
+
+  const hasTopDeckTabs = Boolean(audioSwitcher || folderGroupSwitcher);
+
+  const playerCore = (
     <div className="space-y-3">
-      {(audioSwitcher || folderGroupSwitcher) && (
-        <div className="flex flex-wrap items-center gap-2.5">
-          {audioSwitcher}
-          {folderGroupSwitcher}
+      {/* Unified top control deck (only when audio/player tabs exist) */}
+      {hasTopDeckTabs && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {audioSwitcher}
+            {folderGroupSwitcher}
+          </div>
+          {counterText && (
+            <div className="flex items-center gap-2 text-xs text-[#9db0cb] tabular-nums px-1">
+              <span className="truncate max-w-[180px] sm:max-w-[260px] text-[#cbd9ec] font-medium">
+                {nowPlayingLabel}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="whitespace-nowrap">{counterText}</span>
+            </div>
+          )}
         </div>
       )}
 
       {driveBlocked && (
         <div
           role="alert"
-          className="rounded-2xl border border-[#e879a9]/35 bg-[#1e121c]/80 backdrop-blur-xl px-5 py-4 flex items-start gap-3 shadow-lg"
+          className="rounded-2xl border border-[#e879a9]/35 bg-[#1e121c]/85 backdrop-blur-xl px-5 py-4 flex items-start gap-3 shadow-lg"
         >
           <ShieldAlert className="w-5 h-5 text-[#e879a9] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="text-sm">
@@ -480,161 +697,390 @@ export function VideoPlayer({ clip }: VideoPlayerProps) {
         </div>
       )}
 
-      <div
-        ref={containerRef}
-        className="glass-panel rounded-3xl overflow-hidden bg-black/90"
-      >
-        <div className="relative aspect-video w-full bg-black">
-          {!iframeLoaded && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#081226] z-10 text-sm text-[#9db0cb]">
-              <div className="w-7 h-7 rounded-full border-2 border-white/15 border-t-[#60a5fa] animate-spin mb-3" />
-              <span>
-                {checkingDrive ? 'Verificando permissão no Google Drive...' : 'Carregando player...'}
-              </span>
-            </div>
-          )}
-
-          <iframe
-            key={`${clip.id}-${activeOption?.id ?? 'default'}-${activeFolderVideo?.id ?? 'direct'}-${reloadKey}`}
-            src={effectiveEmbedUrl}
-            title={`Player de vídeo: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}${activeFolderVideo ? ` — ${activeFolderVideo.displayName}` : ''}`}
-            allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-            sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
-            onLoad={() => setIframeLoaded(true)}
-            className="w-full h-full border-0"
-          />
-        </div>
-
-        <div className="bg-white/[0.03] border-t border-white/10 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#9db0cb]">
-          <span className="truncate min-w-0">
-            {activeOption ? `${activeOption.label} · ` : ''}
-            {activeFolderVideo
-              ? visibleFolderVideos.length > 1
-                ? hasMultipleFolderGroups && activeFolderVideo.folderName
-                  ? `${activeFolderVideo.folderName} · ${activeFolderVideo.displayName}`
-                  : activeFolderVideo.displayName
-                : hasMultipleFolderGroups && activeFolderVideo.folderName
-                  ? `${activeFolderVideo.folderName} · Player incorporado via Google Drive`
-                  : 'Player incorporado via Google Drive'
-              : parsed.source === 'gdrive'
-                ? 'Player incorporado via Google Drive · Use os controles internos para play, pausa e volume'
-                : `Player incorporado (${parsed.source})`}
-          </span>
-
-          <div className="flex flex-wrap items-center gap-3 sm:gap-4 shrink-0">
-            {activeFolderVideo && (
-              <button
-                type="button"
-                onClick={() => {
-                  setIframeLoaded(false);
-                  setShowRawFolder(true);
-                }}
-                className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap"
-              >
-                <Folder className="w-3.5 h-3.5" aria-hidden="true" />
-                Ver pasta
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setIframeLoaded(false);
-                setReloadKey((k) => k + 1);
-              }}
-              className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap"
-            >
-              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-              Recarregar
-            </button>
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap"
-            >
-              {isFullscreen ? (
-                <>
-                  <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  Sair da tela cheia
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  Tela cheia
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {activeFolderVideo && visibleFolderVideos.length > 1 && (
-          <div className="bg-[#061024]/70 border-t border-white/10 p-4 sm:p-5 space-y-3">
-            <p className="text-xs font-medium text-[#cbd9ec]">
-              {hasMultipleFolderGroups && activeFolderVideo.folderName
-                ? `${activeFolderVideo.folderName} · ${visibleFolderVideos.length} episódios`
-                : `Vídeos encontrados na pasta (${visibleFolderVideos.length})`}
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {visibleFolderVideos.map((video, index) => {
-                const isSelected = activeFolderVideo.id === video.id;
-                return (
-                  <button
-                    key={video.id}
-                    type="button"
-                    onClick={() => {
-                      if (!isSelected) {
-                        setIframeLoaded(false);
-                        setActiveFolderVideoId(video.id);
-                      }
-                    }}
-                    className={`text-left rounded-xl p-2.5 flex items-center gap-2.5 border transition-all min-w-0 overflow-hidden ${
-                      isSelected
-                        ? 'bg-[#3b82f6]/20 border-[#38bdf8]/55 shadow-[0_8px_24px_-12px_rgba(56,189,248,0.45)]'
-                        : 'bg-white/[0.03] border-white/10 hover:bg-white/[0.07] hover:border-sky-200/25'
-                    }`}
-                  >
-                    <span
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-[11px] font-mono tabular-nums ${
-                        isSelected ? 'bg-[#3b82f6] text-white' : 'bg-white/[0.06] text-[#7dd3fc]'
-                      }`}
-                    >
-                      {isSelected ? (
-                        <Play className="w-3 h-3 fill-current" aria-hidden="true" />
-                      ) : (
-                        String(index + 1).padStart(2, '0')
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      {!hasMultipleFolderGroups && video.folderName && (
-                        <span className="block text-[10px] text-[#7dd3fc] truncate">
-                          {video.folderName}
-                        </span>
-                      )}
-                      <span className="block text-xs font-medium text-[#f4f7fb] truncate">
-                        {video.displayName}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+      {/* Cinema stage wrapper with subtle poster halo */}
+      <div className="relative">
+        {posterUrl && (
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-x-0 -inset-y-3 sm:-inset-6 rounded-[40px] overflow-hidden -z-10 transition-opacity duration-500 ${
+              theaterMode ? 'opacity-55' : 'opacity-30'
+            }`}
+          >
+            <img
+              src={posterUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover blur-[64px] scale-110"
+            />
           </div>
         )}
+
+        <div
+          ref={containerRef}
+          className={`relative rounded-3xl overflow-hidden border transition-all duration-200 ${
+            theaterMode
+              ? 'border-sky-300/35 bg-[#040914] shadow-[0_32px_90px_-16px_rgba(2,6,23,0.95)]'
+              : 'border-sky-200/20 bg-[#050b18]/95 shadow-[0_28px_72px_-20px_rgba(2,6,23,0.9)]'
+          }`}
+        >
+          {/* Thin ambient spectrum hairline at top of stage */}
+          <div className="h-[2px] w-full spectrum-rule opacity-80" aria-hidden="true" />
+
+          {/* Video canvas */}
+          <div className="relative aspect-video w-full bg-black">
+            {!iframeLoaded &&
+              loadingBackdrop(
+                checkingDrive
+                  ? 'Verificando acesso ao vídeo...'
+                  : activeFolderVideo
+                  ? `Carregando ${activeFolderVideo.displayName}...`
+                  : 'Carregando player...',
+                parsed.source === 'gdrive' ? effectiveViewUrl : undefined
+              )}
+
+            <iframe
+              key={`${clip.id}-${activeOption?.id ?? 'default'}-${activeFolderVideo?.id ?? 'direct'}-${reloadKey}`}
+              src={effectiveEmbedUrl}
+              title={`Player de vídeo: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}${activeFolderVideo ? ` — ${activeFolderVideo.displayName}` : ''}`}
+              allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+              sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+              onLoad={() => setIframeLoaded(true)}
+              className="w-full h-full border-0"
+            />
+          </div>
+
+          {/* Sleek integrated control bar */}
+          <div className="bg-[#081226]/95 border-t border-sky-200/12 px-3.5 sm:px-5 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            {/* Left: Now playing metadata (unboxed) */}
+            <div className="min-w-0 flex items-center gap-2 text-xs text-[#9db0cb]">
+              <Play
+                className="w-3.5 h-3.5 text-[#38bdf8] fill-[#38bdf8] shrink-0"
+                aria-hidden="true"
+              />
+              <span className="text-[#f4f7fb] font-medium truncate">{nowPlayingLabel}</span>
+              <span aria-hidden="true" className="text-white/25 shrink-0">
+                ·
+              </span>
+              <span className="whitespace-nowrap shrink-0 text-[#9db0cb]">{nowPlayingSource}</span>
+              {!hasTopDeckTabs && counterText && (
+                <>
+                  <span aria-hidden="true" className="text-white/25 shrink-0 hidden sm:inline">
+                    ·
+                  </span>
+                  <span className="whitespace-nowrap shrink-0 tabular-nums text-[#7e92b0] hidden sm:inline">
+                    {counterText}
+                  </span>
+                </>
+              )}
+            </div>
+
+            {/* Right: Real working controls */}
+            <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 shrink-0">
+              {showEpisodeNavButtons && (
+                <div className="inline-flex items-center gap-1 mr-1">
+                  <button
+                    type="button"
+                    onClick={handleGoPrev}
+                    disabled={!canGoPrev}
+                    title={
+                      episodeNav?.prevLabel
+                        ? `Anterior: ${episodeNav.prevLabel} ([)`
+                        : 'Episódio anterior ([)'
+                    }
+                    className="inline-flex items-center gap-1 h-9 px-2.5 sm:px-3 rounded-xl text-xs font-medium border border-white/12 bg-white/[0.04] text-[#e2ebf7] hover:bg-white/[0.1] hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                  >
+                    <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="hidden xs:inline sm:inline">Anterior</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleGoNext}
+                    disabled={!canGoNext}
+                    title={
+                      episodeNav?.nextLabel
+                        ? `Próximo: ${episodeNav.nextLabel} (])`
+                        : 'Próximo episódio (])'
+                    }
+                    className="inline-flex items-center gap-1 h-9 px-2.5 sm:px-3 rounded-xl text-xs font-semibold border border-[#38bdf8]/40 bg-[#3b82f6]/20 text-white hover:bg-[#3b82f6]/35 disabled:opacity-35 disabled:border-white/12 disabled:bg-white/[0.04] disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                  >
+                    <span>Próximo</span>
+                    <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center gap-1">
+                {activeFolderVideo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIframeLoaded(false);
+                      setLoadSlow(false);
+                      setShowRawFolder(true);
+                    }}
+                    title="Abrir visualização de pasta"
+                    aria-label="Abrir pasta"
+                    className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-[#9db0cb] hover:text-white hover:bg-white/[0.08] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                  >
+                    <Folder className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleReload}
+                  title="Recarregar player"
+                  aria-label="Recarregar player"
+                  className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-[#9db0cb] hover:text-white hover:bg-white/[0.08] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                >
+                  <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTheaterMode((prev) => !prev)}
+                  aria-pressed={theaterMode}
+                  title={theaterMode ? 'Sair do modo cinema (C)' : 'Modo cinema (C)'}
+                  aria-label={theaterMode ? 'Sair do modo cinema' : 'Modo cinema'}
+                  className={`hidden sm:inline-flex items-center justify-center h-9 w-9 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
+                    theaterMode
+                      ? 'bg-[#3b82f6]/25 text-[#7dd3fc] hover:bg-[#3b82f6]/35'
+                      : 'text-[#9db0cb] hover:text-white hover:bg-white/[0.08]'
+                  }`}
+                >
+                  <RectangleHorizontal className="w-4 h-4" aria-hidden="true" />
+                </button>
+
+                {parsed.source === 'gdrive' && (
+                  <a
+                    href={effectiveViewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Abrir diretamente no Google Drive"
+                    aria-label="Abrir diretamente no Google Drive"
+                    className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-[#9db0cb] hover:text-white hover:bg-white/[0.08] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                  >
+                    <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                  </a>
+                )}
+
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  title={isFullscreen ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'}
+                  aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+                  className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-[#cbd9ec] hover:text-white hover:bg-white/[0.1] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                >
+                  {isFullscreen ? (
+                    <Minimize2 className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Maximize2 className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Drive folder episodes selector */}
+          {activeFolderVideo && visibleFolderVideos.length > 1 && (
+            <div className="bg-[#060f22]/90 border-t border-sky-200/12 p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs text-[#9db0cb]">
+                  <span className="font-medium text-[#f4f7fb]">
+                    {hasMultipleFolderGroups && activeFolderVideo.folderName
+                      ? `Episódios · ${activeFolderVideo.folderName}`
+                      : singleSharedFolderName
+                      ? `Episódios · ${singleSharedFolderName}`
+                      : 'Episódios disponíveis'}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">{visibleFolderVideos.length}</span>
+                </div>
+
+                <div className="inline-flex items-center p-0.5 rounded-lg bg-[#050b18] border border-sky-200/12">
+                  <button
+                    type="button"
+                    onClick={() => setFolderEpisodesLayout('grid')}
+                    aria-label="Grade de episódios"
+                    className={`p-1.5 rounded-md transition-colors ${
+                      folderEpisodesLayout === 'grid'
+                        ? 'bg-[#3b82f6] text-white'
+                        : 'text-[#9db0cb] hover:text-white'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFolderEpisodesLayout('list')}
+                    aria-label="Lista de episódios"
+                    className={`p-1.5 rounded-md transition-colors ${
+                      folderEpisodesLayout === 'list'
+                        ? 'bg-[#3b82f6] text-white'
+                        : 'text-[#9db0cb] hover:text-white'
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <div
+                className={
+                  folderEpisodesLayout === 'grid'
+                    ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2'
+                    : 'flex flex-col gap-1.5'
+                }
+              >
+                {visibleFolderVideos.map((video, index) => {
+                  const isSelected = activeFolderVideo.id === video.id;
+                  return (
+                    <button
+                      key={video.id}
+                      type="button"
+                      onClick={() => {
+                        if (!isSelected) {
+                          setIframeLoaded(false);
+                          setLoadSlow(false);
+                          setActiveFolderVideoId(video.id);
+                        }
+                      }}
+                      className={`text-left rounded-xl p-2.5 sm:p-3 flex items-center gap-3 border transition-all min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
+                        isSelected
+                          ? 'bg-[#3b82f6]/18 border-[#38bdf8]/55 shadow-[0_8px_24px_-14px_rgba(56,189,248,0.6)]'
+                          : 'bg-white/[0.025] border-white/[0.08] hover:bg-white/[0.07] hover:border-sky-200/25'
+                      }`}
+                    >
+                      <span
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-xs font-mono tabular-nums transition-colors ${
+                          isSelected
+                            ? 'bg-[#3b82f6] text-white'
+                            : 'bg-white/[0.06] text-[#7dd3fc]'
+                        }`}
+                      >
+                        {isSelected ? (
+                          <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                        ) : (
+                          String(index + 1).padStart(2, '0')
+                        )}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        {!hasMultipleFolderGroups && !singleSharedFolderName && video.folderName && (
+                          <span className="block text-[11px] text-[#7dd3fc] truncate">
+                            {video.folderName}
+                          </span>
+                        )}
+                        <span className="block text-sm font-medium text-[#f4f7fb] truncate">
+                          {video.displayName}
+                        </span>
+                      </span>
+                      {isSelected && (
+                        <span className="text-[11px] font-medium text-[#7dd3fc] shrink-0">
+                          Agora
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
+      {/* Quiet contextual footer with optional collapsible tips */}
       {parsed.source === 'gdrive' && (
-        <p className="text-xs text-[#7e92b0] leading-relaxed px-1">
-          Caso o vídeo não inicie por limite temporário de tráfego ou restrição de rede, aguarde alguns minutos ou{' '}
-          <a
-            href={effectiveViewUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#cddbed] underline underline-offset-4 hover:text-white"
-          >
-            abra diretamente no Google Drive
-          </a>
-          .
-        </p>
+        <div className="px-1 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-[#8fa4c2]">
+            <p className="leading-relaxed">
+              Não abriu ou travou?{' '}
+              <button
+                type="button"
+                onClick={handleReload}
+                className="text-[#cbd9ec] underline underline-offset-4 hover:text-white transition-colors"
+              >
+                Recarregar
+              </button>
+              <span aria-hidden="true" className="mx-1.5 text-white/25">
+                ·
+              </span>
+              <a
+                href={effectiveViewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#cbd9ec] underline underline-offset-4 hover:text-white transition-colors"
+              >
+                Abrir no Google Drive
+              </a>
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setShowTips((prev) => !prev)}
+              aria-expanded={showTips}
+              className="inline-flex items-center gap-1 text-[#9db0cb] hover:text-white transition-colors whitespace-nowrap"
+            >
+              <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+              {showTips ? 'Ocultar dicas' : 'Dicas'}
+            </button>
+          </div>
+
+          {showTips && (
+            <div className="rounded-2xl border border-sky-200/15 bg-[#081326]/80 px-4 py-3 text-xs text-[#cbd9ec] grid grid-cols-1 sm:grid-cols-3 gap-3 leading-relaxed">
+              <div>
+                <p className="font-medium text-[#f4f7fb] mb-0.5">Qualidade e legendas</p>
+                <p className="text-[#9db0cb]">
+                  Ajuste resolução, volume e velocidade direto no ícone de engrenagem dentro do vídeo.
+                </p>
+              </div>
+              <div>
+                <p className="font-medium text-[#f4f7fb] mb-0.5">Limite temporário</p>
+                <p className="text-[#9db0cb]">
+                  Se o Google Drive avisar excesso de acessos, aguarde alguns minutos ou abra o link direto.
+                </p>
+              </div>
+              <div>
+                <p className="font-medium text-[#f4f7fb] mb-0.5">Atalhos no teclado</p>
+                <p className="text-[#9db0cb]">
+                  <span className="font-mono text-[#7dd3fc]">C</span> modo cinema ·{' '}
+                  <span className="font-mono text-[#7dd3fc]">F</span> tela cheia ·{' '}
+                  <span className="font-mono text-[#7dd3fc]">[ ]</span> episódios
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
+
+  if (theaterMode) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Modo cinema: ${clip.title}`}
+        className="fixed inset-0 z-50 bg-[#02050c]/96 backdrop-blur-md overflow-y-auto px-3 sm:px-6 py-4 sm:py-6"
+      >
+        <div className="w-full max-w-[1220px] mx-auto space-y-3 pb-6">
+          <div className="flex items-center justify-between gap-3 px-1">
+            <div className="min-w-0">
+              <p className="font-serif text-lg sm:text-xl text-[#f4f7fb] truncate">{clip.title}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTheaterMode(false)}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-medium border border-white/15 bg-white/[0.06] text-[#f4f7fb] hover:bg-white/[0.14] transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+              Sair do modo cinema
+            </button>
+          </div>
+          {playerCore}
+        </div>
+      </div>
+    );
+  }
+
+  return playerCore;
 }
