@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, Bell, Megaphone, X } from 'lucide-react';
+import { ArrowRight, X } from 'lucide-react';
 import { useLibrary } from '../context/LibraryContext';
 import {
   buildDeviceNotificationPayload,
@@ -149,7 +149,6 @@ export function NotificationPopup() {
 
   if (suppressed || !activeItem) return null;
 
-  const isAdminAnnouncement = activeItem.source === 'admin';
   const targetHref = getNotificationTargetHref(activeItem);
   const ctaLabel =
     activeItem.kind === 'release'
@@ -180,13 +179,14 @@ export function NotificationPopup() {
         </div>
 
         <div className="p-3.5 sm:p-4 flex items-start gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#3b82f6]/18 border border-[#38bdf8]/35 flex items-center justify-center shrink-0 mt-0.5">
-            {isAdminAnnouncement ? (
-              <Megaphone className="w-4 h-4 text-[#7dd3fc]" aria-hidden="true" />
-            ) : (
-              <Bell className="w-4 h-4 text-[#38bdf8]" aria-hidden="true" />
-            )}
-          </div>
+          <img
+            src="/logo-transparent.png"
+            alt=""
+            width={36}
+            height={36}
+            className="w-9 h-9 object-contain shrink-0 mt-0.5"
+            aria-hidden="true"
+          />
 
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-start justify-between gap-2">

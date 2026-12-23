@@ -135,7 +135,7 @@ export async function showOsNotification(payload: {
   const options: NotificationOptions & { renotify?: boolean } = {
     body: payload.body,
     icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    badge: '/notification-badge.png',
     tag: payload.tag || 'acervo-queer-alert',
     renotify: true,
     data: { url: payload.url || '/' },
