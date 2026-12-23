@@ -42,6 +42,7 @@ import {
   fetchOriginalTitleOnline,
   shouldShowSeparateOriginalTitle,
 } from '../../utils/originalTitles';
+import { hasStaleTopLevelSingleLink } from '../../utils/seriesSeasons';
 import { parseVideoLink } from '../../utils/videoParser';
 import { PosterUploadField } from './PosterUploadField';
 import { SeriesEpisodesEditor } from './SeriesEpisodesEditor';
@@ -319,17 +320,23 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
       return;
     }
 
+    const isStaleTop =
+      form.productionType === 'serie' &&
+      validEpisodes.length > 0 &&
+      hasStaleTopLevelSingleLink(validEpisodes, subUrl, dubUrl);
+    const finalSubUrl = isStaleTop ? validEpisodes[0].videoUrlSubtitled?.trim() || '' : subUrl.trim();
+    const finalDubUrl = isStaleTop ? validEpisodes[0].videoUrlDubbed?.trim() || '' : dubUrl.trim();
     const firstEpUrl =
       validEpisodes[0]?.videoUrlSubtitled?.trim() || validEpisodes[0]?.videoUrlDubbed?.trim() || '';
-    const primaryUrl = resolvePrimaryVideoUrl(subUrl, dubUrl, firstEpUrl);
+    const primaryUrl = resolvePrimaryVideoUrl(finalSubUrl, finalDubUrl, firstEpUrl);
 
     setSaving(true);
     try {
       const payload: ClipInput = {
         ...form,
         videoUrl: primaryUrl,
-        videoUrlSubtitled: subUrl.trim(),
-        videoUrlDubbed: dubUrl.trim(),
+        videoUrlSubtitled: finalSubUrl,
+        videoUrlDubbed: finalDubUrl,
         episodes: form.productionType === 'serie' ? validEpisodes : [],
         isDemo: false,
       };

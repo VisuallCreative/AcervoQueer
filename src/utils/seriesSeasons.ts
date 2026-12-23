@@ -29,6 +29,40 @@ export function getCurrentOrDefaultSeasonLabel(entries: SeriesEpisodeItem[]): st
   return 'Temporada 1';
 }
 
+function isFolderUrl(url: string): boolean {
+  return /\/folders\//i.test(url);
+}
+
+export function hasStaleTopLevelSingleLink(
+  episodes: SeriesEpisodeItem[],
+  topSub: string,
+  topDub: string
+): boolean {
+  const cleanSub = topSub.trim();
+  const cleanDub = topDub.trim();
+  if (!cleanSub && !cleanDub) return false;
+  if ((cleanSub && isFolderUrl(cleanSub)) || (cleanDub && isFolderUrl(cleanDub))) {
+    return false;
+  }
+
+  const hasSeason1Numbered = episodes.some((ep) => {
+    if (!ep.episode?.trim()) return false;
+    const seasonNum = extractSeasonNumber(ep.season);
+    return seasonNum === 1 || !ep.season?.trim();
+  });
+  if (!hasSeason1Numbered) return false;
+
+  const existingUrls = new Set<string>();
+  for (const ep of episodes) {
+    if (ep.videoUrlSubtitled?.trim()) existingUrls.add(ep.videoUrlSubtitled.trim());
+    if (ep.videoUrlDubbed?.trim()) existingUrls.add(ep.videoUrlDubbed.trim());
+  }
+
+  const subIsStale = Boolean(cleanSub && !existingUrls.has(cleanSub));
+  const dubIsStale = Boolean(cleanDub && !existingUrls.has(cleanDub));
+  return subIsStale || dubIsStale;
+}
+
 export function buildSeasonSelectorItems(clip: ClipItem | undefined): SeriesEpisodeItem[] {
   if (!clip) return [];
   const episodes = Array.isArray(clip.episodes) ? clip.episodes : [];
@@ -37,6 +71,10 @@ export function buildSeasonSelectorItems(clip: ClipItem | undefined): SeriesEpis
   const topSub = (clip.videoUrlSubtitled || '').trim();
   const topDub = (clip.videoUrlDubbed || '').trim();
   if (!topSub && !topDub) return episodes;
+
+  if (hasStaleTopLevelSingleLink(episodes, topSub, topDub)) {
+    return episodes;
+  }
 
   const existingUrls = new Set<string>();
   for (const ep of episodes) {

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ClipItem, SeriesEpisodeItem } from '../types';
-import { buildSeasonSelectorItems, getNextSeasonLabel } from './seriesSeasons';
+import {
+  buildSeasonSelectorItems,
+  getNextSeasonLabel,
+  hasStaleTopLevelSingleLink,
+} from './seriesSeasons';
 
 function makeEp(partial: Partial<SeriesEpisodeItem> & { id: string }): SeriesEpisodeItem {
   return {
@@ -100,6 +104,70 @@ test('buildSeasonSelectorItems does not duplicate URLs already listed in episode
   const combined = buildSeasonSelectorItems(clip);
   assert.equal(combined.length, 2);
   assert.equal(combined[0].id, 's1');
+});
+
+test('buildSeasonSelectorItems skips stale single-file top-level link when numbered Season 1 episodes exist', () => {
+  const clip = makeClip({
+    seasonEpisode: 'T01 • E08',
+    videoUrl: 'https://drive.google.com/file/d/OLD_CLOSE_FILE/view',
+    videoUrlSubtitled: 'https://drive.google.com/file/d/OLD_CLOSE_FILE/view',
+    episodes: [
+      makeEp({
+        id: 'ep1',
+        season: 'Temporada 1',
+        episode: 'E01',
+        title: "You're Wonderful",
+        videoUrlSubtitled: 'https://drive.google.com/file/d/REAL_EP1/view',
+      }),
+      makeEp({
+        id: 'ep2',
+        season: 'Temporada 1',
+        episode: 'E02',
+        title: 'Bulletproof',
+        videoUrlSubtitled: 'https://drive.google.com/file/d/REAL_EP2/view',
+      }),
+    ],
+  });
+
+  assert.equal(
+    hasStaleTopLevelSingleLink(
+      clip.episodes || [],
+      clip.videoUrlSubtitled || '',
+      clip.videoUrlDubbed || ''
+    ),
+    true
+  );
+  const combined = buildSeasonSelectorItems(clip);
+  assert.equal(combined.length, 2);
+  assert.equal(combined[0].id, 'ep1');
+  assert.equal(combined[0].videoUrlSubtitled, 'https://drive.google.com/file/d/REAL_EP1/view');
+});
+
+test('hasStaleTopLevelSingleLink stays false for folders, matching URLs, or Season 2-only numbered lists', () => {
+  const season1Eps = [
+    makeEp({
+      id: 'ep1',
+      season: 'Temporada 1',
+      episode: 'E01',
+      videoUrlSubtitled: 'https://drive.google.com/file/d/REAL_EP1/view',
+    }),
+  ];
+  assert.equal(
+    hasStaleTopLevelSingleLink(season1Eps, 'https://drive.google.com/drive/folders/folder1', ''),
+    false
+  );
+  assert.equal(
+    hasStaleTopLevelSingleLink(season1Eps, 'https://drive.google.com/file/d/REAL_EP1/view', ''),
+    false
+  );
+  assert.equal(
+    hasStaleTopLevelSingleLink(
+      [makeEp({ id: 's2e1', season: 'Temporada 2', episode: 'E01', videoUrlSubtitled: 'https://drive.google.com/file/d/S2E1/view' })],
+      'https://drive.google.com/file/d/S1_SPECIAL/view',
+      ''
+    ),
+    false
+  );
 });
 
 test('buildSeasonSelectorItems returns empty array when no extra episodes exist', () => {
