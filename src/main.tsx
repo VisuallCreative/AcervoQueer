@@ -5,9 +5,7 @@ import './index.css';
 createRoot(document.getElementById('root')!).render(<App />);
 
 if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
-      // Falha silenciosa em navegadores/iframes que bloqueiam Service Workers
-    });
+  navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+    // Falha silenciosa em navegadores/iframes que bloqueiam Service Workers
   });
 }
