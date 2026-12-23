@@ -4,6 +4,7 @@ import { Bell, Clock, Heart, LogIn, LogOut, Menu, Search, ShieldCheck, Sparkles,
 import { useCatalog } from '../context/CatalogContext';
 import { useLibrary } from '../context/LibraryContext';
 import { formatAuthErrorMessage } from '../utils/authErrors';
+import { ChristmasLightsBar, SantaHatAccent } from './ChristmasThemeOverlay';
 import { GlobalSearchModal } from './GlobalSearchModal';
 import { NotificationsDrawer } from './NotificationsDrawer';
 
@@ -84,14 +85,17 @@ export function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-40 px-3 sm:px-6 pt-3">
-        <div className="max-w-7xl mx-auto rounded-2xl bg-[#061024]/75 backdrop-blur-2xl border border-sky-200/[0.15] shadow-[0_14px_40px_-14px_rgba(2,6,23,0.88),0_6px_26px_-14px_rgba(56,189,248,0.22)] overflow-visible">
+        <div className="relative max-w-7xl mx-auto rounded-2xl bg-[#061024]/78 backdrop-blur-2xl border border-amber-100/[0.16] shadow-[0_14px_40px_-14px_rgba(2,6,23,0.9),0_6px_26px_-14px_rgba(244,63,94,0.20)] overflow-visible">
           <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
             <Link
               to="/"
               onClick={() => setMobileOpen(false)}
-              className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#f4f7fb] whitespace-nowrap shrink-0 hover:text-white transition-colors"
+              className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#f4f7fb] whitespace-nowrap shrink-0 hover:text-white transition-colors inline-flex items-center"
             >
-              <span className="text-[#38bdf8] mr-1.5" aria-hidden="true">𖤐</span>
+              <span className="relative inline-flex items-center mr-1.5" aria-hidden="true">
+                <SantaHatAccent className="w-5 h-4 absolute -top-2.5 -left-1.5 -rotate-12 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)] pointer-events-none" />
+                <span className="text-[#fde68a]">𖤐</span>
+              </span>
               Acervo Queer
             </Link>
 
@@ -282,6 +286,9 @@ export function Navbar() {
 
           <div className="px-5" aria-hidden="true">
             <div className="h-[2px] w-full spectrum-rule opacity-85 rounded-full" />
+          </div>
+          <div className="absolute -bottom-2.5 left-0 right-0 pointer-events-none" aria-hidden="true">
+            <ChristmasLightsBar count={24} />
           </div>
 
           {mobileOpen && (

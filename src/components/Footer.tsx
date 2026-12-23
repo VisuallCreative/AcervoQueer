@@ -1,24 +1,31 @@
 import { Link } from 'react-router-dom';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Snowflake, Sparkles } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
 import { triggerCookieBannerOpen } from '../utils/cookieConsent';
+import { ChristmasLightsBar, useSnowEnabled } from './ChristmasThemeOverlay';
 
 export function Footer() {
   const { settings } = useCatalog();
+  const [snowEnabled, toggleSnow] = useSnowEnabled();
   const whatsappUrl = settings.whatsappUrl || 'https://whatsapp.com/channel/0029Vb9e6qsDZ4La0JbPyz3z';
 
   return (
     <footer className="mt-24 px-3 sm:px-6 pb-8">
-      <div className="max-w-7xl mx-auto glass-panel rounded-3xl overflow-hidden">
+      <div className="relative max-w-7xl mx-auto glass-panel rounded-3xl overflow-hidden">
         <div className="px-7 sm:px-8" aria-hidden="true">
           <div className="h-[2px] w-full spectrum-rule opacity-85 rounded-full" />
         </div>
-        <div className="px-6 sm:px-10 lg:px-12 py-12 sm:py-14">
+        <ChristmasLightsBar count={22} />
+        <div className="px-6 sm:px-10 lg:px-12 pb-12 sm:pb-14 pt-9 sm:pt-11">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
             <div className="md:col-span-5">
               <p className="font-serif text-2xl sm:text-3xl font-semibold text-[#f4f7fb] tracking-tight">
-                <span className="text-[#38bdf8] mr-1.5" aria-hidden="true">𖤐</span>
+                <span className="text-[#fde68a] mr-1.5" aria-hidden="true">𖤐</span>
                 Acervo Queer <span aria-hidden="true">🏳️‍🌈</span>
+              </p>
+              <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#fde68a]">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Boas festas e ótimas sessões!
               </p>
               <p className="mt-3 text-sm text-[#c5d4e8] leading-relaxed max-w-md">
                 “Um espaço para celebrar histórias, personagens e a diversidade.”
@@ -143,6 +150,14 @@ export function Footer() {
                 className="hover:text-white transition-colors underline decoration-white/20 underline-offset-4"
               >
                 Preferências de cookies
+              </button>
+              <button
+                type="button"
+                onClick={toggleSnow}
+                className="inline-flex items-center gap-1 hover:text-white transition-colors underline decoration-white/20 underline-offset-4"
+              >
+                <Snowflake className="w-3.5 h-3.5 text-[#bae6fd]" aria-hidden="true" />
+                {snowEnabled ? 'Pausar neve' : 'Ativar neve'}
               </button>
             </div>
           </div>
