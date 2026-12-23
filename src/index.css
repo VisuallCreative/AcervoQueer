@@ -267,6 +267,39 @@
   will-change: opacity, transform;
 }
 
+@keyframes playerStageReveal {
+  0% {
+    transform: scale(0.975);
+    opacity: 0.92;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.player-stage-shell {
+  transition:
+    background-color 480ms cubic-bezier(0.16, 1, 0.3, 1),
+    padding 500ms cubic-bezier(0.16, 1, 0.3, 1),
+    margin 500ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 420ms ease,
+    border-radius 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.player-stage-canvas {
+  transition:
+    height 520ms cubic-bezier(0.16, 1, 0.3, 1),
+    min-height 520ms cubic-bezier(0.16, 1, 0.3, 1),
+    padding 500ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 480ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.player-stage-open {
+  animation: playerStageReveal 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

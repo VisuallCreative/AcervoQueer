@@ -14,6 +14,7 @@ import {
   RectangleHorizontal,
   RefreshCw,
   ShieldAlert,
+  Shrink,
   Subtitles,
   Volume2,
   X,
@@ -32,6 +33,7 @@ import {
   formatEpisodeCounter,
   getAdjacentVideoId,
   isLikelyMobileDevice,
+  shouldAutoOpenStageOnBlur,
   shouldHandlePlayerShortcut,
 } from '../utils/playerHelpers';
 import { resolvePosterSrc } from '../utils/posterCache';
@@ -54,11 +56,14 @@ interface VideoPlayerProps {
 
 export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const hasAutoExpandedRef = useRef(false);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [loadSlow, setLoadSlow] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [stageOpen, setStageOpen] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
   const [showTips, setShowTips] = useState(false);
   const [driveStatus, setDriveStatus] = useState<DriveCheckResult | null>(null);
@@ -259,6 +264,8 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
   useEffect(() => {
     setIframeLoaded(false);
     setLoadSlow(false);
+    setStageOpen(false);
+    hasAutoExpandedRef.current = false;
     setDriveStatus(null);
     setFolderData(null);
     setActiveFolderGroup(null);
@@ -388,6 +395,39 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
     };
   }, [mobileExpanded]);
 
+  // Smoothly open horizontal black stage the instant user starts interacting with the video iframe
+  useEffect(() => {
+    const onWindowBlur = () => {
+      window.setTimeout(() => {
+        const isIframeFocused = Boolean(
+          iframeRef.current && document.activeElement === iframeRef.current
+        );
+        if (
+          shouldAutoOpenStageOnBlur({
+            isIframeFocused,
+            stageOpen,
+            isExpanded,
+            hasAutoExpanded: hasAutoExpandedRef.current,
+          })
+        ) {
+          hasAutoExpandedRef.current = true;
+          setStageOpen(true);
+          window.setTimeout(() => {
+            containerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 140);
+        }
+      }, 0);
+    };
+    window.addEventListener('blur', onWindowBlur);
+    return () => window.removeEventListener('blur', onWindowBlur);
+  }, [stageOpen, isExpanded]);
+
+  // Reset auto-expand flag when switching episodes inside a Drive folder
+  useEffect(() => {
+    hasAutoExpandedRef.current = false;
+    setStageOpen(false);
+  }, [activeFolderVideoId]);
+
   // Lock page scroll subtly in theater mode and support Escape / C / F / [ / ]
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -398,6 +438,10 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
       }
       if (e.key === 'Escape' && theaterMode) {
         setTheaterMode(false);
+        return;
+      }
+      if (e.key === 'Escape' && stageOpen) {
+        setStageOpen(false);
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -416,7 +460,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [theaterMode, mobileExpanded, unlockOrientationSafe, toggleFullscreen, canGoPrev, canGoNext, handleGoPrev, handleGoNext]);
+  }, [theaterMode, mobileExpanded, stageOpen, unlockOrientationSafe, toggleFullscreen, canGoPrev, canGoNext, handleGoPrev, handleGoNext]);
 
   const warningBlur = hasContentWarning(clip.contentWarning);
   const posterUrl = useMemo(() => resolvePosterSrc(clip.posterUrl?.trim()) || '', [clip.posterUrl]);
@@ -811,40 +855,55 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
               ? 'fixed inset-0 z-[70] flex flex-col w-screen h-[100dvh] bg-black overflow-hidden'
               : isFullscreen
               ? 'relative flex flex-col w-full h-full bg-black overflow-hidden'
-              : `relative -mx-3 sm:mx-0 [@media(orientation:landscape)_and_(max-height:560px)]:-mx-3 sm:[@media(orientation:landscape)_and_(max-height:560px)]:-mx-6 scroll-mt-2 rounded-none sm:rounded-2xl [@media(orientation:landscape)_and_(max-height:560px)]:rounded-none overflow-hidden border-y sm:border [@media(orientation:landscape)_and_(max-height:560px)]:border-x-0 transition-all duration-200 ${
+              : stageOpen
+              ? 'player-stage-shell player-stage-open relative -mx-3 sm:mx-0 [@media(orientation:landscape)_and_(max-height:560px)]:-mx-3 sm:[@media(orientation:landscape)_and_(max-height:560px)]:-mx-6 scroll-mt-4 rounded-none sm:rounded-2xl [@media(orientation:landscape)_and_(max-height:560px)]:rounded-none overflow-hidden border-y sm:border [@media(orientation:landscape)_and_(max-height:560px)]:border-x-0 border-white/15 bg-black shadow-[0_36px_110px_-14px_rgba(0,0,0,0.98)]'
+              : `player-stage-shell relative -mx-3 sm:mx-0 [@media(orientation:landscape)_and_(max-height:560px)]:-mx-3 sm:[@media(orientation:landscape)_and_(max-height:560px)]:-mx-6 scroll-mt-2 rounded-none sm:rounded-2xl [@media(orientation:landscape)_and_(max-height:560px)]:rounded-none overflow-hidden border-y sm:border [@media(orientation:landscape)_and_(max-height:560px)]:border-x-0 ${
                   theaterMode
-                    ? 'border-sky-300/35 bg-[#040914] shadow-[0_32px_90px_-16px_rgba(2,6,23,0.95)]'
-                    : 'border-sky-200/20 bg-[#050b18]/95 shadow-[0_28px_72px_-20px_rgba(2,6,23,0.9)]'
+                    ? 'border-sky-300/35 bg-black shadow-[0_32px_90px_-16px_rgba(2,6,23,0.95)]'
+                    : 'border-sky-200/20 bg-black shadow-[0_28px_72px_-20px_rgba(2,6,23,0.9)]'
                 }`
           }
         >
-          {/* Video canvas (full edge-to-edge when expanded; capped to viewport height in short landscape so Drive's controls never clip) */}
+          {/* Video canvas (smoothly opens into a roomy horizontal black stage on play — not fullscreen, just tall enough so every control fits inside) */}
           <div
             className={
               isExpanded
                 ? 'relative flex-1 min-h-0 w-full h-full bg-black'
-                : 'relative aspect-video min-h-[240px] sm:min-h-0 [@media(orientation:landscape)_and_(max-height:560px)]:aspect-auto [@media(orientation:landscape)_and_(max-height:560px)]:h-[calc(100dvh-42px)] [@media(orientation:landscape)_and_(max-height:560px)]:min-h-[210px] w-full bg-black'
+                : stageOpen
+                ? 'player-stage-canvas relative w-full bg-black py-2 sm:py-4 sm:px-6 md:px-10 [@media(orientation:landscape)_and_(max-height:560px)]:py-0 [@media(orientation:landscape)_and_(max-height:560px)]:px-0'
+                : 'player-stage-canvas relative w-full bg-black'
             }
           >
-            {!iframeLoaded &&
-              loadingBackdrop(
-                checkingDrive
-                  ? 'Preparando vídeo...'
-                  : activeFolderVideo
-                  ? `Carregando ${activeFolderVideo.displayName}...`
-                  : 'Carregando player...'
-              )}
+            <div
+              className={
+                isExpanded
+                  ? 'relative w-full h-full bg-black'
+                  : stageOpen
+                  ? 'relative w-full h-[clamp(345px,82vw,470px)] sm:h-auto sm:aspect-video sm:max-w-[1220px] sm:mx-auto sm:min-h-[420px] sm:max-h-[80vh] [@media(orientation:landscape)_and_(max-height:560px)]:aspect-auto [@media(orientation:landscape)_and_(max-height:560px)]:h-[calc(100dvh-46px)] [@media(orientation:landscape)_and_(max-height:560px)]:min-h-[280px] [@media(orientation:landscape)_and_(max-height:560px)]:max-h-[calc(100dvh-46px)] [@media(orientation:landscape)_and_(max-height:560px)]:max-w-none bg-black overflow-hidden'
+                  : 'relative aspect-video min-h-[248px] sm:min-h-0 [@media(orientation:landscape)_and_(max-height:560px)]:aspect-auto [@media(orientation:landscape)_and_(max-height:560px)]:h-[calc(100dvh-48px)] [@media(orientation:landscape)_and_(max-height:560px)]:min-h-[220px] [@media(orientation:landscape)_and_(max-height:560px)]:max-h-[calc(100dvh-48px)] w-full bg-black'
+              }
+            >
+              {!iframeLoaded &&
+                loadingBackdrop(
+                  checkingDrive
+                    ? 'Preparando vídeo...'
+                    : activeFolderVideo
+                    ? `Carregando ${activeFolderVideo.displayName}...`
+                    : 'Carregando player...'
+                )}
 
-            <iframe
-              key={`${clip.id}-${activeOption?.id ?? 'default'}-${activeFolderVideo?.id ?? 'direct'}-${reloadKey}`}
-              src={effectiveEmbedUrl}
-              title={`Player de vídeo: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}${activeFolderVideo ? ` — ${activeFolderVideo.displayName}` : ''}`}
-              allow={iframeConfig.allow}
-              {...(iframeConfig.sandbox ? { sandbox: iframeConfig.sandbox } : {})}
-              referrerPolicy={iframeConfig.referrerPolicy}
-              onLoad={() => setIframeLoaded(true)}
-              className="w-full h-full border-0"
-            />
+              <iframe
+                ref={iframeRef}
+                key={`${clip.id}-${activeOption?.id ?? 'default'}-${activeFolderVideo?.id ?? 'direct'}-${reloadKey}`}
+                src={effectiveEmbedUrl}
+                title={`Player de vídeo: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}${activeFolderVideo ? ` — ${activeFolderVideo.displayName}` : ''}`}
+                allow={iframeConfig.allow}
+                {...(iframeConfig.sandbox ? { sandbox: iframeConfig.sandbox } : {})}
+                referrerPolicy={iframeConfig.referrerPolicy}
+                onLoad={() => setIframeLoaded(true)}
+                className="w-full h-full border-0"
+              />
+            </div>
 
             {/* Floating minimal controls in fullscreen/expanded mode — clears Drive's top seekbar, top-right link, and bottom-right controls */}
             {isExpanded && (
@@ -897,36 +956,38 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
             <div className="h-[2px] w-full spectrum-rule opacity-65" aria-hidden="true" />
           )}
 
-          {/* Sleek integrated control bar (hidden in expanded mode so video fills 100% of screen; stays compact single-row in landscape phones) */}
+          {/* Overflow-proof integrated control bar (hidden in true fullscreen; wraps safely on narrow screens so no button ever leaves the box) */}
           {!isExpanded && (
-            <div className="bg-[#081226]/95 flex justify-between gap-2 flex-col sm:flex-row sm:items-center px-3.5 sm:px-5 py-2.5 sm:py-3 [@media(orientation:landscape)_and_(max-height:560px)]:flex-row [@media(orientation:landscape)_and_(max-height:560px)]:items-center [@media(orientation:landscape)_and_(max-height:560px)]:h-10 [@media(orientation:landscape)_and_(max-height:560px)]:py-0.5 [@media(orientation:landscape)_and_(max-height:560px)]:px-3">
-              {/* Left: Now playing metadata (unboxed) */}
-              <div className="min-w-0 flex-1 flex items-center gap-2 text-xs text-[#9db0cb]">
+            <div className="bg-[#081226]/95 w-full max-w-full min-h-[44px] flex flex-wrap sm:flex-nowrap [@media(orientation:landscape)_and_(max-height:560px)]:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5 px-3 sm:px-5 py-2 [@media(orientation:landscape)_and_(max-height:560px)]:py-1.5">
+              {/* Left: Now playing metadata (unboxed, safely truncated) */}
+              <div className="min-w-0 flex-1 overflow-hidden flex items-center gap-2 text-xs text-[#9db0cb]">
                 <Play
                   className="w-3.5 h-3.5 text-[#38bdf8] fill-[#38bdf8] shrink-0"
                   aria-hidden="true"
                 />
                 <span className="text-[#f4f7fb] font-medium truncate">{nowPlayingLabel}</span>
-                <span aria-hidden="true" className="text-white/25 shrink-0">
+                <span aria-hidden="true" className="text-white/25 shrink-0 hidden xs:inline sm:inline">
                   ·
                 </span>
-                <span className="whitespace-nowrap shrink-0 text-[#9db0cb]">{nowPlayingSource}</span>
+                <span className="whitespace-nowrap shrink-0 text-[#9db0cb] hidden xs:inline sm:inline">
+                  {nowPlayingSource}
+                </span>
                 {!hasTopDeckTabs && counterText && (
                   <>
-                    <span aria-hidden="true" className="text-white/25 shrink-0 hidden sm:inline">
+                    <span aria-hidden="true" className="text-white/25 shrink-0 hidden md:inline">
                       ·
                     </span>
-                    <span className="whitespace-nowrap shrink-0 tabular-nums text-[#7e92b0] hidden sm:inline">
+                    <span className="whitespace-nowrap shrink-0 tabular-nums text-[#7e92b0] hidden md:inline">
                       {counterText}
                     </span>
                   </>
                 )}
               </div>
 
-              {/* Right: Real working controls */}
-              <div className="flex items-center justify-between sm:justify-end [@media(orientation:landscape)_and_(max-height:560px)]:justify-end gap-1.5 sm:gap-2 shrink-0">
+              {/* Right: Real working controls (guaranteed inside container bounds) */}
+              <div className="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0 max-w-full">
                 {showEpisodeNavButtons && (
-                  <div className="inline-flex items-center gap-1 mr-1">
+                  <div className="inline-flex items-center gap-1">
                     <button
                       type="button"
                       onClick={handleGoPrev}
@@ -936,10 +997,11 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                           ? `Anterior: ${episodeNav.prevLabel} ([)`
                           : 'Episódio anterior ([)'
                       }
-                      className="inline-flex items-center gap-1 h-9 [@media(orientation:landscape)_and_(max-height:560px)]:h-8 px-2.5 sm:px-3 rounded-xl text-xs font-medium border border-white/12 bg-white/[0.04] text-[#e2ebf7] hover:bg-white/[0.1] hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                      aria-label="Episódio anterior"
+                      className="inline-flex items-center gap-1 h-8 px-2 sm:px-2.5 rounded-lg text-xs font-medium border border-white/12 bg-white/[0.04] text-[#e2ebf7] hover:bg-white/[0.1] hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
                     >
                       <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span className="hidden xs:inline sm:inline">Anterior</span>
+                      <span className="hidden sm:inline">Anterior</span>
                     </button>
                     <button
                       type="button"
@@ -950,7 +1012,8 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                           ? `Próximo: ${episodeNav.nextLabel} (])`
                           : 'Próximo episódio (])'
                       }
-                      className="inline-flex items-center gap-1 h-9 [@media(orientation:landscape)_and_(max-height:560px)]:h-8 px-2.5 sm:px-3 rounded-xl text-xs font-semibold border border-[#38bdf8]/40 bg-[#3b82f6]/20 text-white hover:bg-[#3b82f6]/35 disabled:opacity-35 disabled:border-white/12 disabled:bg-white/[0.04] disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                      aria-label="Próximo episódio"
+                      className="inline-flex items-center gap-1 h-8 px-2 sm:px-2.5 rounded-lg text-xs font-semibold border border-[#38bdf8]/40 bg-[#3b82f6]/20 text-white hover:bg-[#3b82f6]/35 disabled:opacity-35 disabled:border-white/12 disabled:bg-white/[0.04] disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
                     >
                       <span>Próximo</span>
                       <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -958,61 +1021,70 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                   </div>
                 )}
 
-                <div className="flex items-center gap-1">
-                  {activeFolderVideo && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIframeLoaded(false);
-                        setLoadSlow(false);
-                        setShowRawFolder(true);
-                      }}
-                      title="Abrir lista de episódios"
-                      aria-label="Abrir lista de episódios"
-                      className="inline-flex items-center justify-center h-9 w-9 [@media(orientation:landscape)_and_(max-height:560px)]:h-8 [@media(orientation:landscape)_and_(max-height:560px)]:w-8 rounded-xl text-[#9db0cb] hover:text-white hover:bg-white/[0.08] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
-                    >
-                      <Folder className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  )}
-
+                {activeFolderVideo && (
                   <button
                     type="button"
-                    onClick={handleReload}
-                    title="Recarregar player"
-                    aria-label="Recarregar player"
-                    className="inline-flex items-center justify-center h-9 w-9 [@media(orientation:landscape)_and_(max-height:560px)]:h-8 [@media(orientation:landscape)_and_(max-height:560px)]:w-8 rounded-xl text-[#9db0cb] hover:text-white hover:bg-white/[0.08] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                    onClick={() => {
+                      setIframeLoaded(false);
+                      setLoadSlow(false);
+                      setShowRawFolder(true);
+                    }}
+                    title="Abrir lista de episódios"
+                    aria-label="Abrir lista de episódios"
+                    className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-[#9db0cb] hover:text-white hover:bg-white/[0.08] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
                   >
-                    <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                    <Folder className="w-4 h-4" aria-hidden="true" />
                   </button>
+                )}
 
+                <button
+                  type="button"
+                  onClick={handleReload}
+                  title="Recarregar player"
+                  aria-label="Recarregar player"
+                  className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-[#9db0cb] hover:text-white hover:bg-white/[0.08] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                >
+                  <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                </button>
+
+                {stageOpen && (
                   <button
                     type="button"
-                    onClick={() => setTheaterMode((prev) => !prev)}
-                    aria-pressed={theaterMode}
-                    title={theaterMode ? 'Sair do modo cinema (C)' : 'Modo cinema (C)'}
-                    aria-label={theaterMode ? 'Sair do modo cinema' : 'Modo cinema'}
-                    className={`hidden sm:inline-flex [@media(orientation:landscape)_and_(max-height:560px)]:hidden items-center justify-center h-9 w-9 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
-                      theaterMode
-                        ? 'bg-[#3b82f6]/25 text-[#7dd3fc] hover:bg-[#3b82f6]/35'
-                        : 'text-[#9db0cb] hover:text-white hover:bg-white/[0.08]'
-                    }`}
+                    onClick={() => setStageOpen(false)}
+                    title="Recolher palco"
+                    aria-label="Recolher palco"
+                    className="inline-flex items-center justify-center gap-1 h-8 px-2 rounded-lg text-[11px] font-medium text-[#cbd9ec] bg-white/[0.08] hover:bg-white/[0.14] hover:text-white transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
                   >
-                    <RectangleHorizontal className="w-4 h-4" aria-hidden="true" />
+                    <Shrink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="hidden sm:inline">Recolher</span>
                   </button>
+                )}
 
-                  <button
-                    type="button"
-                    onClick={toggleFullscreen}
-                    title="Tela cheia (F)"
-                    aria-label="Tela cheia"
-                    className="inline-flex items-center justify-center gap-1.5 h-9 [@media(orientation:landscape)_and_(max-height:560px)]:h-8 px-2.5 sm:px-0 sm:w-9 [@media(orientation:landscape)_and_(max-height:560px)]:px-2.5 [@media(orientation:landscape)_and_(max-height:560px)]:w-auto rounded-xl text-[#cbd9ec] hover:text-white hover:bg-white/[0.1] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
-                  >
-                    <Maximize2 className="w-4 h-4" aria-hidden="true" />
-                    <span className="sm:hidden [@media(orientation:landscape)_and_(max-height:560px)]:inline text-[11px] font-medium">
-                      Expandir
-                    </span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setTheaterMode((prev) => !prev)}
+                  aria-pressed={theaterMode}
+                  title={theaterMode ? 'Sair do modo cinema (C)' : 'Modo cinema (C)'}
+                  aria-label={theaterMode ? 'Sair do modo cinema' : 'Modo cinema'}
+                  className={`hidden sm:inline-flex [@media(orientation:landscape)_and_(max-height:560px)]:hidden items-center justify-center h-8 w-8 rounded-lg transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
+                    theaterMode
+                      ? 'bg-[#3b82f6]/25 text-[#7dd3fc] hover:bg-[#3b82f6]/35'
+                      : 'text-[#9db0cb] hover:text-white hover:bg-white/[0.08]'
+                  }`}
+                >
+                  <RectangleHorizontal className="w-4 h-4" aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  title="Tela cheia (F)"
+                  aria-label="Tela cheia"
+                  className="inline-flex items-center justify-center gap-1 h-8 px-2 rounded-lg text-[#cbd9ec] hover:text-white hover:bg-white/[0.1] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                >
+                  <Maximize2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="text-[11px] font-medium">Expandir</span>
+                </button>
               </div>
             </div>
           )}

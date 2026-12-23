@@ -80,3 +80,14 @@ export function isLikelyMobileDevice(params: {
   if ((params.maxTouchPoints ?? 0) > 1 && (params.viewportWidth ?? 1440) <= 1024) return true;
   return false;
 }
+
+export function shouldAutoOpenStageOnBlur(params: {
+  isIframeFocused: boolean;
+  stageOpen: boolean;
+  isExpanded: boolean;
+  hasAutoExpanded: boolean;
+}): boolean {
+  if (!params.isIframeFocused) return false;
+  if (params.stageOpen || params.isExpanded || params.hasAutoExpanded) return false;
+  return true;
+}

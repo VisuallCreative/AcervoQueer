@@ -6,6 +6,7 @@ import {
   getAdjacentIndices,
   getAdjacentVideoId,
   isLikelyMobileDevice,
+  shouldAutoOpenStageOnBlur,
   shouldHandlePlayerShortcut,
 } from './playerHelpers';
 
@@ -63,4 +64,43 @@ test('isLikelyMobileDevice detects phones and touch tablets accurately', () => {
   assert.equal(isLikelyMobileDevice({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)' }), true);
   assert.equal(isLikelyMobileDevice({ userAgent: 'Mozilla/5.0 (Macintosh)', maxTouchPoints: 5, viewportWidth: 820 }), true);
   assert.equal(isLikelyMobileDevice({ userAgent: 'Mozilla/5.0 (Windows NT 10.0)', maxTouchPoints: 0, viewportWidth: 1440 }), false);
+});
+
+test('shouldAutoOpenStageOnBlur opens only once when the video iframe gains focus', () => {
+  assert.equal(
+    shouldAutoOpenStageOnBlur({
+      isIframeFocused: true,
+      stageOpen: false,
+      isExpanded: false,
+      hasAutoExpanded: false,
+    }),
+    true
+  );
+  assert.equal(
+    shouldAutoOpenStageOnBlur({
+      isIframeFocused: false,
+      stageOpen: false,
+      isExpanded: false,
+      hasAutoExpanded: false,
+    }),
+    false
+  );
+  assert.equal(
+    shouldAutoOpenStageOnBlur({
+      isIframeFocused: true,
+      stageOpen: false,
+      isExpanded: false,
+      hasAutoExpanded: true,
+    }),
+    false
+  );
+  assert.equal(
+    shouldAutoOpenStageOnBlur({
+      isIframeFocused: true,
+      stageOpen: true,
+      isExpanded: false,
+      hasAutoExpanded: false,
+    }),
+    false
+  );
 });

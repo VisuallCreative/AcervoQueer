@@ -143,7 +143,7 @@ export function buildHomeJsonLd(): Record<string, unknown> {
         '@id': `${SITE_ORIGIN}/#organization`,
         name: SITE_NAME,
         url: `${SITE_ORIGIN}/`,
-        logo: `${SITE_ORIGIN}/favicon.svg`,
+        logo: `${SITE_ORIGIN}/icon-512.png`,
       },
     ],
   };
