@@ -33,6 +33,13 @@ import {
   loadCatalogCache,
   saveCatalogCache,
 } from '../utils/catalogCache';
+import {
+  extractPosterEntries,
+  loadAllCachedPosters,
+  mergeCachedPosters,
+  saveCachedPosters,
+  shouldSkipFirestoreFetch,
+} from '../utils/posterCache';
 import { resolveOriginalTitle } from '../utils/originalTitles';
 import {
   addWatchEntry,
@@ -103,6 +110,11 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [watchHistory, setWatchHistory] = useState<WatchHistoryEntry[]>(() => loadWatchHistory());
 
+  const latestRecsRef = useRef<RecommendationItem[]>(initialCache?.recommendations ?? []);
+  const latestSettingsRef = useRef<SiteSettings | null>(initialCache?.settings ?? null);
+  const hasFreshClipsRef = useRef(false);
+  const hasFreshRecsRef = useRef(false);
+
   const fetchAndCacheCatalog = useCallback(async (showSpinnerIfEmpty: boolean) => {
     if (showSpinnerIfEmpty) {
       setLoading(true);
@@ -122,18 +134,20 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
       nextClips = loadedClips.filter((c) => !c.isDemo);
       const hasRealCategories = loadedCategories.length > 0;
       nextCategories = hasRealCategories ? loadedCategories : DEFAULT_CATEGORIES;
+      hasFreshClipsRef.current = true;
 
       setClips(nextClips);
       setCategories(nextCategories);
       setIsUsingDefaultCategories(!hasRealCategories);
 
-      // Salva imediatamente os dados principais no cache
+      // Salva metadados leves no localStorage e capas em IndexedDB persistente
       saveCatalogCache({
         clips: nextClips,
         categories: hasRealCategories ? loadedCategories : [],
-        recommendations: initialCacheRef.current?.recommendations ?? [],
-        settings: initialCacheRef.current?.settings ?? null,
+        recommendations: latestRecsRef.current,
+        settings: latestSettingsRef.current,
       });
+      void saveCachedPosters(extractPosterEntries('clip', nextClips), 'clip');
     } catch (err) {
       console.error('Failed to refresh catalog:', err);
       if (showSpinnerIfEmpty) {
@@ -146,8 +160,12 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     Promise.all([recPromise, settingsPromise])
       .then(([loadedRecs, loadedSettings]) => {
         const cleanRecs = loadedRecs.filter((r) => !r.isDemo);
+        hasFreshRecsRef.current = true;
+        latestRecsRef.current = cleanRecs;
+        latestSettingsRef.current = loadedSettings;
         setRecommendations(cleanRecs);
         setSettings(loadedSettings);
+        void saveCachedPosters(extractPosterEntries('rec', cleanRecs), 'rec');
         if (nextClips !== null) {
           saveCatalogCache({
             clips: nextClips,
@@ -171,16 +189,63 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     if (import.meta.env.DEV) {
       testConnection();
     }
+    let cancelled = false;
     const cached = initialCacheRef.current;
-    if (
-      cached &&
-      cached.clips.length > 0 &&
-      !cached.postersStripped &&
-      isCacheFresh(cached.savedAtMs)
-    ) {
-      return;
+
+    if (!cached || cached.clips.length === 0) {
+      fetchAndCacheCatalog(true);
+      return () => {
+        cancelled = true;
+      };
     }
-    fetchAndCacheCatalog(!cached || cached.clips.length === 0);
+
+    const cachedFresh = isCacheFresh(cached.savedAtMs);
+    if (!cached.postersStripped && cachedFresh) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    void (async () => {
+      const posterMap = await loadAllCachedPosters();
+      if (cancelled) return;
+
+      if (posterMap.size > 0) {
+        if (!hasFreshClipsRef.current) {
+          setClips((prev) => {
+            const merged = mergeCachedPosters('clip', prev, posterMap);
+            return merged.changed ? merged.items : prev;
+          });
+        }
+        if (!hasFreshRecsRef.current) {
+          setRecommendations((prev) => {
+            const merged = mergeCachedPosters('rec', prev, posterMap);
+            if (merged.changed) {
+              latestRecsRef.current = merged.items;
+              return merged.items;
+            }
+            return prev;
+          });
+        }
+      }
+
+      if (
+        shouldSkipFirestoreFetch({
+          cachedFresh,
+          postersStripped: Boolean(cached.postersStripped),
+          strippedKeys: cached.strippedPosterKeys ?? [],
+          posterMap,
+        })
+      ) {
+        return;
+      }
+
+      fetchAndCacheCatalog(false);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [fetchAndCacheCatalog]);
 
   useEffect(() => {

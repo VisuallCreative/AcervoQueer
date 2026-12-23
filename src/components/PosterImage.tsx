@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Film } from 'lucide-react';
 import { resolvePosterSrc } from '../utils/posterCache';
 
@@ -23,8 +23,18 @@ export function PosterImage({
   priority = false,
   blurred = false,
 }: PosterImageProps) {
-  const [failed, setFailed] = useState(false);
   const resolvedSrc = useMemo(() => resolvePosterSrc(src), [src]);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+
+  const failed = Boolean(resolvedSrc && failedSrc === resolvedSrc);
+  const loaded = Boolean(resolvedSrc && loadedSrc === resolvedSrc);
+
+  useEffect(() => {
+    if (resolvedSrc && failedSrc && failedSrc !== resolvedSrc) {
+      setFailedSrc(null);
+    }
+  }, [resolvedSrc, failedSrc]);
 
   if (!resolvedSrc || failed) {
     return (
@@ -44,14 +54,24 @@ export function PosterImage({
 
   return (
     <div className={`${aspectClass} ${className} w-full relative overflow-hidden bg-[#0a1224]`}>
+      {!loaded && (
+        <div
+          className="absolute inset-0 bg-gradient-to-br from-[#0c1e42] via-[#0f2448] to-[#0a1224] animate-pulse"
+          aria-hidden="true"
+        />
+      )}
       <img
         src={resolvedSrc}
         alt={alt}
         loading={priority ? 'eager' : 'lazy'}
         decoding="async"
+        fetchPriority={priority ? 'high' : undefined}
         referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-        className={`w-full h-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        onLoad={() => setLoadedSrc(resolvedSrc)}
+        onError={() => setFailedSrc(resolvedSrc)}
+        className={`w-full h-full object-cover transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          loaded ? 'opacity-100' : 'opacity-0'
+        } ${
           blurred
             ? 'blur-[5px] scale-[1.06] brightness-95 group-hover:scale-[1.09]'
             : 'group-hover:scale-[1.03]'

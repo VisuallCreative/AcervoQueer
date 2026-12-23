@@ -6,14 +6,17 @@ import {
   RecommendationItem,
   SiteSettings,
 } from '../types';
+import { buildPosterCacheKey, PosterCacheKind } from './posterCache';
 
 export const CATALOG_CACHE_KEY = 'acervo_queer_catalog_cache_v1';
 export const COMMUNITY_CACHE_KEY = 'acervo_queer_community_cache_v1';
 
-/** Considera o cache "fresco" por 3 min para evitar leituras repetidas no Firestore. */
-export const CACHE_FRESH_TTL_MS = 3 * 60 * 1000;
+/** Considera o cache "fresco" por 15 min para evitar re-downloads pesados do Firestore. */
+export const CACHE_FRESH_TTL_MS = 15 * 60 * 1000;
 /** Mantém o cache exibível por até 7 dias enquanto revalida em segundo plano. */
 export const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const LARGE_INLINE_POSTER_THRESHOLD = 4000;
 
 export interface CatalogCacheSnapshot {
   version: 1;
@@ -23,6 +26,7 @@ export interface CatalogCacheSnapshot {
   recommendations: RecommendationItem[];
   settings: SiteSettings | null;
   postersStripped?: boolean;
+  strippedPosterKeys?: string[];
 }
 
 export interface CommunityCacheSnapshot {
@@ -52,17 +56,38 @@ export function isCacheUsable(
   return age >= -60_000 && age < maxAgeMs;
 }
 
+export function isLargeInlinePoster(posterUrl: string | undefined): boolean {
+  return (
+    typeof posterUrl === 'string' &&
+    posterUrl.startsWith('data:image/') &&
+    posterUrl.length > LARGE_INLINE_POSTER_THRESHOLD
+  );
+}
+
 /**
- * Strip inline base64 data URLs before persisting to localStorage if we hit quota limits,
- * while preserving normal HTTPS poster URLs untouched.
+ * Strip inline base64 data URLs before persisting to localStorage so metadata stays
+ * tiny and fast to parse, while preserving normal HTTPS poster URLs untouched.
  */
 export function stripLargeInlinePosters<T extends { posterUrl?: string }>(items: T[]): T[] {
   return items.map((item) => {
-    if (typeof item.posterUrl === 'string' && item.posterUrl.startsWith('data:image/') && item.posterUrl.length > 4000) {
+    if (isLargeInlinePoster(item.posterUrl)) {
       return { ...item, posterUrl: '' };
     }
     return item;
   });
+}
+
+export function collectStrippedPosterKeys<T extends { id: string; posterUrl?: string }>(
+  kind: PosterCacheKind,
+  items: T[]
+): string[] {
+  const keys: string[] = [];
+  for (const item of items) {
+    if (item.id && isLargeInlinePoster(item.posterUrl)) {
+      keys.push(buildPosterCacheKey(kind, item.id));
+    }
+  }
+  return keys;
 }
 
 function safeWriteJson(key: string, payload: unknown): boolean {
@@ -96,6 +121,9 @@ export function loadCatalogCache(nowMs: number = Date.now()): CatalogCacheSnapsh
       recommendations: Array.isArray(parsed.recommendations) ? parsed.recommendations : [],
       settings: parsed.settings ?? null,
       postersStripped: Boolean(parsed.postersStripped),
+      strippedPosterKeys: Array.isArray(parsed.strippedPosterKeys)
+        ? parsed.strippedPosterKeys.filter((k): k is string => typeof k === 'string')
+        : [],
     };
   } catch {
     return null;
@@ -109,6 +137,26 @@ export function saveCatalogCache(data: {
   settings: SiteSettings | null;
   savedAtMs?: number;
 }): void {
+  const clipStrippedKeys = collectStrippedPosterKeys('clip', data.clips);
+  const recStrippedKeys = collectStrippedPosterKeys('rec', data.recommendations);
+  const strippedPosterKeys = [...clipStrippedKeys, ...recStrippedKeys];
+  const hasLargePosters = strippedPosterKeys.length > 0;
+
+  if (hasLargePosters) {
+    // Store lightweight metadata in localStorage; full inline posters live in IndexedDB.
+    safeWriteJson(CATALOG_CACHE_KEY, {
+      version: 1,
+      savedAtMs: data.savedAtMs ?? Date.now(),
+      clips: stripLargeInlinePosters(data.clips),
+      categories: data.categories,
+      recommendations: stripLargeInlinePosters(data.recommendations),
+      settings: data.settings,
+      postersStripped: true,
+      strippedPosterKeys,
+    } satisfies CatalogCacheSnapshot);
+    return;
+  }
+
   const snapshot: CatalogCacheSnapshot = {
     version: 1,
     savedAtMs: data.savedAtMs ?? Date.now(),
@@ -122,12 +170,12 @@ export function saveCatalogCache(data: {
     return;
   }
 
-  // Fallback compactado sem posters base64 pesados para caber no localStorage
   safeWriteJson(CATALOG_CACHE_KEY, {
     ...snapshot,
     clips: stripLargeInlinePosters(data.clips),
     recommendations: stripLargeInlinePosters(data.recommendations),
     postersStripped: true,
+    strippedPosterKeys,
   });
 }
 

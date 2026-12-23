@@ -243,9 +243,9 @@ export function HomePage() {
           </div>
         ) : (
           <HorizontalRow ariaLabel="Filmes e séries no acervo">
-            {filteredClips.map((clip) => (
+            {filteredClips.map((clip, index) => (
               <div key={clip.id} className={CARD_SLOT_CLASS}>
-                <ClipCard clip={clip} />
+                <ClipCard clip={clip} priority={index < 6} />
               </div>
             ))}
           </HorizontalRow>

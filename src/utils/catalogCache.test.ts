@@ -3,8 +3,10 @@ import { describe, it } from 'node:test';
 import {
   CACHE_FRESH_TTL_MS,
   CACHE_MAX_AGE_MS,
+  collectStrippedPosterKeys,
   isCacheFresh,
   isCacheUsable,
+  isLargeInlinePoster,
   stripLargeInlinePosters,
 } from './catalogCache';
 
@@ -19,13 +21,17 @@ describe('catalogCache', () => {
     assert.equal(isCacheUsable(now - CACHE_MAX_AGE_MS - 1, now), false);
   });
 
-  it('strips only large inline base64 posters while preserving HTTPS URLs', () => {
+  it('strips only large inline base64 posters and collects their cache keys', () => {
     const bigBase64 = 'data:image/jpeg;base64,' + 'a'.repeat(5000);
     const input = [
       { id: '1', posterUrl: 'https://image.tmdb.org/t/p/w500/abc.jpg' },
       { id: '2', posterUrl: bigBase64 },
       { id: '3', posterUrl: '' },
     ];
+    assert.equal(isLargeInlinePoster(input[0].posterUrl), false);
+    assert.equal(isLargeInlinePoster(input[1].posterUrl), true);
+    assert.deepEqual(collectStrippedPosterKeys('clip', input), ['clip:2']);
+
     const result = stripLargeInlinePosters(input);
     assert.equal(result[0].posterUrl, 'https://image.tmdb.org/t/p/w500/abc.jpg');
     assert.equal(result[1].posterUrl, '');

@@ -14,6 +14,7 @@ import { ShareLinkButton } from './ShareLinkButton';
 
 interface ClipCardProps {
   clip: ClipItem;
+  priority?: boolean;
 }
 
 interface AnchorPos {
@@ -45,7 +46,7 @@ function computePopoverPosition(rect: DOMRect): AnchorPos {
   return { left, top, width };
 }
 
-export function ClipCard({ clip }: ClipCardProps) {
+export function ClipCard({ clip, priority = false }: ClipCardProps) {
   const typeLabel = clip.productionType === 'serie' ? 'Série' : 'Filme';
   const showWarning = hasContentWarning(clip.contentWarning);
   const warningBadge = getContentWarningBadge(clip.contentWarning);
@@ -269,6 +270,7 @@ export function ClipCard({ clip }: ClipCardProps) {
             alt={`Pôster de ${clip.title}`}
             title={clip.title}
             aspectClass="aspect-[2/3]"
+            priority={priority}
             blurred={showWarning}
           />
           <div
