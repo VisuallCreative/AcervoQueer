@@ -904,10 +904,12 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                 className="w-full h-full border-0"
               />
             </div>
+          </div>
 
-            {/* Floating minimal controls in fullscreen/expanded mode — clears Drive's top seekbar, top-right link, and bottom-right controls */}
-            {isExpanded && (
-              <div className="absolute bottom-[max(0.625rem,env(safe-area-inset-bottom))] left-[max(0.625rem,env(safe-area-inset-left))] z-20 inline-flex items-center gap-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 px-1.5 py-1 shadow-lg">
+          {/* Non-overlapping exit strip only when using CSS mobileExpanded fallback (native fullscreen has zero buttons over the movie) */}
+          {mobileExpanded && !isFullscreen && (
+            <div className="shrink-0 bg-black border-t border-white/10 px-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1 min-w-0">
                 {showEpisodeNavButtons && (
                   <>
                     <button
@@ -915,7 +917,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                       onClick={handleGoPrev}
                       disabled={!canGoPrev}
                       aria-label="Episódio anterior"
-                      className="inline-flex items-center justify-center h-8 w-8 rounded-full text-[#e2ebf7] hover:bg-white/15 disabled:opacity-35 transition-colors"
+                      className="inline-flex items-center justify-center h-7 w-7 rounded-lg text-[#cbd9ec] hover:bg-white/10 disabled:opacity-35 transition-colors"
                     >
                       <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -924,7 +926,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                       onClick={handleGoNext}
                       disabled={!canGoNext}
                       aria-label="Próximo episódio"
-                      className="inline-flex items-center justify-center h-8 w-8 rounded-full text-[#e2ebf7] hover:bg-white/15 disabled:opacity-35 transition-colors"
+                      className="inline-flex items-center justify-center h-7 w-7 rounded-lg text-[#cbd9ec] hover:bg-white/10 disabled:opacity-35 transition-colors"
                     >
                       <ChevronRight className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -934,22 +936,22 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                   type="button"
                   onClick={handleReload}
                   aria-label="Recarregar player"
-                  className="inline-flex items-center justify-center h-8 w-8 rounded-full text-[#e2ebf7] hover:bg-white/15 transition-colors"
+                  className="inline-flex items-center justify-center h-7 w-7 rounded-lg text-[#cbd9ec] hover:bg-white/10 transition-colors"
                 >
                   <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  onClick={toggleFullscreen}
-                  aria-label="Sair da tela cheia"
-                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full text-xs font-medium text-white bg-white/15 hover:bg-white/25 transition-colors"
-                >
-                  <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Sair</span>
-                </button>
               </div>
-            )}
-          </div>
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                aria-label="Sair da tela cheia"
+                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium text-[#cbd9ec] hover:text-white hover:bg-white/10 transition-colors shrink-0"
+              >
+                <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Sair</span>
+              </button>
+            </div>
+          )}
 
           {/* Subtle spectrum hairline below video canvas (hidden when expanded) */}
           {!isExpanded && (
