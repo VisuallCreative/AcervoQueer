@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Bell, Check, CheckCheck, SlidersHorizontal } from 'lucide-react';
+import { DeviceNotificationToggle } from '../components/DeviceNotificationToggle';
 import { useLibrary } from '../context/LibraryContext';
 import { NotificationKind } from '../types';
 import { NOTIFICATION_KIND_LABELS } from '../utils/notificationsFeed';
@@ -77,6 +78,8 @@ export function NotificationsPage() {
           )}
         </div>
       </header>
+
+      <DeviceNotificationToggle />
 
       {/* Personalized notification preferences */}
       {showPrefs && (

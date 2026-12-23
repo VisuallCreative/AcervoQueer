@@ -10,6 +10,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
 import { LaunchGate } from './components/LaunchGate';
 import { Navbar } from './components/Navbar';
+import { NotificationPopup } from './components/NotificationPopup';
 import { SeoManager } from './components/SeoManager';
 import { CatalogProvider } from './context/CatalogContext';
 import { LibraryProvider } from './context/LibraryContext';
@@ -51,6 +52,9 @@ const HistoryPage = lazy(() =>
 const NotificationsPage = lazy(() =>
   import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
 );
+const InstallAppPage = lazy(() =>
+  import('./pages/InstallAppPage').then((m) => ({ default: m.InstallAppPage }))
+);
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -90,6 +94,8 @@ export default function App() {
                       <Route path="/novidades" element={<ReleasesPage />} />
                       <Route path="/historico" element={<HistoryPage />} />
                       <Route path="/notificacoes" element={<NotificationsPage />} />
+                      <Route path="/app" element={<InstallAppPage />} />
+                      <Route path="/baixar-app" element={<InstallAppPage />} />
                       <Route path="/recomendacoes" element={<RecommendationsPage />} />
                       <Route path="/categorias" element={<CategoriesPage />} />
                       <Route path="/privacidade" element={<PrivacyPolicyPage />} />
@@ -100,6 +106,7 @@ export default function App() {
                   </Suspense>
                 </main>
                 <Footer />
+                <NotificationPopup />
                 <CookieBanner />
               </div>
             </LaunchGate>

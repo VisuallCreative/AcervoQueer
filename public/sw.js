@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'acervo-static-v2';
+const STATIC_CACHE = 'acervo-static-v3';
 const POSTER_CACHE = 'acervo-posters-v1';
 const MAX_POSTERS = 120;
 
@@ -47,7 +47,8 @@ function shouldBypass(url) {
     url.pathname.startsWith('/.well-known/') ||
     url.pathname === '/drive-folders-cache.json' ||
     url.pathname === '/robots.txt' ||
-    url.pathname === '/sitemap.xml'
+    url.pathname === '/sitemap.xml' ||
+    url.pathname === '/manifest.webmanifest'
   ) {
     return true;
   }
@@ -145,4 +146,76 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
+});
+
+// Notificações reais no celular / desktop (quando um serviço de Web Push envia payload)
+function sanitizeNotificationUrl(raw) {
+  if (typeof raw !== 'string') return '/';
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  try {
+    const parsed = new URL(trimmed, self.location.origin);
+    if (parsed.origin === self.location.origin) {
+      return parsed.pathname + parsed.search + parsed.hash;
+    }
+  } catch {
+    // fallback below
+  }
+  return '/';
+}
+
+self.addEventListener('push', (event) => {
+  let payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch {
+      payload = { body: event.data.text() };
+    }
+  }
+
+  const title = typeof payload.title === 'string' && payload.title.trim()
+    ? payload.title.trim()
+    : 'Acervo Queer';
+  const body = typeof payload.body === 'string' && payload.body.trim()
+    ? payload.body.trim()
+    : 'Tem novidade no catálogo esperando por você.';
+  const url = sanitizeNotificationUrl(payload.url || payload.href);
+  const tag = typeof payload.tag === 'string' && payload.tag.trim()
+    ? payload.tag.trim()
+    : 'acervo-queer-alert';
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag,
+      renotify: true,
+      data: { url },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetPath = sanitizeNotificationUrl(event.notification.data && event.notification.data.url);
+  const targetUrl = new URL(targetPath, self.location.origin).href;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client && client.url.startsWith(self.location.origin)) {
+          if ('navigate' in client) {
+            client.navigate(targetUrl).catch(() => {});
+          }
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
+  );
 });

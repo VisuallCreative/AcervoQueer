@@ -92,6 +92,16 @@ const STATIC_ROUTE_SEO: Record<
     description: 'Acompanhe os últimos comunicados, novidades e estreias do Acervo Queer.',
     robots: 'noindex, nofollow',
   },
+  '/app': {
+    title: 'Baixar App — Acervo Queer no Celular e PC',
+    description:
+      'Instale o Acervo Queer direto no seu celular Android, iPhone ou computador em tela cheia, com ícone na tela inicial e acesso rápido ao catálogo.',
+  },
+  '/baixar-app': {
+    title: 'Baixar App — Acervo Queer no Celular e PC',
+    description:
+      'Instale o Acervo Queer direto no seu celular Android, iPhone ou computador em tela cheia, com ícone na tela inicial e acesso rápido ao catálogo.',
+  },
   '/privacidade': {
     title: 'Política de Privacidade — Acervo Queer',
     description: 'Saiba como o Acervo Queer protege seus dados, histórico e preferências com transparência e segurança.',

@@ -53,6 +53,11 @@ export function Footer() {
                     Categorias
                   </Link>
                 </li>
+                <li>
+                  <Link to="/app" className="hover:text-white transition-colors">
+                    Baixar app
+                  </Link>
+                </li>
               </ul>
             </div>
 
