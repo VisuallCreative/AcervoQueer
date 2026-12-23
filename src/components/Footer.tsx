@@ -19,9 +19,15 @@ export function Footer() {
         <div className="px-6 sm:px-10 lg:px-12 pb-12 sm:pb-14 pt-9 sm:pt-11">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
             <div className="md:col-span-5">
-              <p className="font-serif text-2xl sm:text-3xl font-semibold text-[#f4f7fb] tracking-tight">
-                <span className="text-[#fde68a] mr-1.5" aria-hidden="true">𖤐</span>
-                Acervo Queer <span aria-hidden="true">🏳️‍🌈</span>
+              <p className="font-serif text-2xl sm:text-3xl font-semibold text-[#f4f7fb] tracking-tight flex items-center gap-2.5">
+                <img
+                  src="/icon-192.png"
+                  alt=""
+                  width={36}
+                  height={36}
+                  className="w-9 h-9 rounded-xl object-cover ring-1 ring-white/15 bg-black shrink-0"
+                />
+                <span>Acervo Queer <span aria-hidden="true">🏳️‍🌈</span></span>
               </p>
               <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#fde68a]">
                 <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

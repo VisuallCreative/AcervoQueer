@@ -92,9 +92,15 @@ export function Navbar() {
               onClick={() => setMobileOpen(false)}
               className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#f4f7fb] whitespace-nowrap shrink-0 hover:text-white transition-colors inline-flex items-center"
             >
-              <span className="relative inline-flex items-center mr-1.5" aria-hidden="true">
-                <SantaHatAccent className="w-5 h-4 absolute -top-2.5 -left-1.5 -rotate-12 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)] pointer-events-none" />
-                <span className="text-[#fde68a]">𖤐</span>
+              <span className="relative inline-flex items-center mr-2 shrink-0" aria-hidden="true">
+                <SantaHatAccent className="w-5 h-4 absolute -top-2.5 -left-1.5 -rotate-12 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)] pointer-events-none z-10" />
+                <img
+                  src="/icon-192.png"
+                  alt=""
+                  width={30}
+                  height={30}
+                  className="w-[30px] h-[30px] rounded-lg object-cover ring-1 ring-white/15 bg-black"
+                />
               </span>
               Acervo Queer
             </Link>
