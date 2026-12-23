@@ -247,7 +247,7 @@ export function ClipDetailPage() {
   const typeLabel = clip.productionType === 'serie' ? 'Série' : 'Filme';
 
   return (
-    <article className="max-w-7xl mx-auto px-3 sm:px-6 pt-8 sm:pt-12">
+    <article className="max-w-7xl mx-auto px-3 sm:px-6 pt-8 sm:pt-12 [@media(orientation:landscape)_and_(max-height:560px)]:pt-3">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/catalogo"
@@ -272,7 +272,7 @@ export function ClipDetailPage() {
       </div>
 
       {/* Header */}
-      <header className="mb-7">
+      <header className="mb-7 [@media(orientation:landscape)_and_(max-height:560px)]:mb-3">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#9db0cb] mb-3">
           <span>{typeLabel}</span>
           {clip.seasonEpisode && (
@@ -325,7 +325,11 @@ export function ClipDetailPage() {
       )}
 
       {/* Player */}
-      <section id="player-section" aria-label="Reprodutor de vídeo" className="scroll-mt-24">
+      <section
+        id="player-section"
+        aria-label="Reprodutor de vídeo"
+        className="scroll-mt-24 [@media(orientation:landscape)_and_(max-height:560px)]:scroll-mt-0"
+      >
         {activePlayerClip && <VideoPlayer clip={activePlayerClip} episodeNav={episodeNav} />}
       </section>
 

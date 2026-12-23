@@ -6,7 +6,7 @@ export interface ShortcutTargetLike {
 export interface PlayerIframeConfig {
   allow: string;
   allowFullScreen: boolean;
-  sandbox: string;
+  sandbox?: string;
   referrerPolicy: 'no-referrer-when-downgrade';
 }
 
@@ -56,11 +56,16 @@ export function getAdjacentVideoId(
  * screen wake lock, and internal form controls without allowing popups or top
  * navigation that bounce visitors away from the site.
  */
-export function buildPlayerIframeConfig(): PlayerIframeConfig {
+export function buildPlayerIframeConfig(
+  source?: 'gdrive' | 'youtube' | 'vimeo' | 'external'
+): PlayerIframeConfig {
+  const isTrustedDrive = source === 'gdrive';
   return {
     allow: 'autoplay; fullscreen; encrypted-media; picture-in-picture; screen-wake-lock',
     allowFullScreen: true,
-    sandbox: 'allow-scripts allow-same-origin allow-presentation allow-forms',
+    ...(isTrustedDrive
+      ? {}
+      : { sandbox: 'allow-scripts allow-same-origin allow-presentation allow-forms' }),
     referrerPolicy: 'no-referrer-when-downgrade',
   };
 }

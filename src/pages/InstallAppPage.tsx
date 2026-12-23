@@ -69,11 +69,11 @@ export function InstallAppPage() {
         </div>
         <div className="p-6 sm:p-10 flex flex-col sm:flex-row items-center sm:items-start gap-6 sm:gap-8 text-center sm:text-left">
           <img
-            src="/icon-192.png"
+            src="/logo-transparent.png"
             alt="Ícone do app Acervo Queer"
             width={96}
             height={96}
-            className="w-24 h-24 rounded-[22px] border border-sky-200/20 shadow-[0_18px_40px_-14px_rgba(56,189,248,0.45)] shrink-0"
+            className="w-24 h-24 object-contain drop-shadow-[0_14px_28px_rgba(56,189,248,0.35)] shrink-0"
           />
 
           <div className="min-w-0 flex-1 space-y-3">

@@ -43,14 +43,19 @@ test('getAdjacentVideoId navigates forward and backward safely', () => {
   assert.equal(getAdjacentVideoId('missing', list, 1), null);
 });
 
-test('buildPlayerIframeConfig enables mobile fullscreen without allowing popups', () => {
-  const cfg = buildPlayerIframeConfig();
-  assert.equal(cfg.allowFullScreen, true);
-  assert.ok(cfg.allow.includes('fullscreen'));
-  assert.ok(cfg.allow.includes('screen-wake-lock'));
-  assert.ok(cfg.sandbox.includes('allow-forms'));
-  assert.equal(cfg.sandbox.includes('allow-popups'), false);
-  assert.equal(cfg.sandbox.includes('allow-top-navigation'), false);
+test('buildPlayerIframeConfig enables mobile fullscreen and omits sandbox only for trusted Google Drive embeds', () => {
+  const defaultCfg = buildPlayerIframeConfig();
+  assert.equal(defaultCfg.allowFullScreen, true);
+  assert.ok(defaultCfg.allow.includes('fullscreen'));
+  assert.ok(defaultCfg.allow.includes('screen-wake-lock'));
+  assert.ok(defaultCfg.sandbox?.includes('allow-forms'));
+  assert.equal(defaultCfg.sandbox?.includes('allow-popups'), false);
+  assert.equal(defaultCfg.sandbox?.includes('allow-top-navigation'), false);
+
+  const driveCfg = buildPlayerIframeConfig('gdrive');
+  assert.ok(driveCfg.allow.includes('fullscreen'));
+  assert.ok(driveCfg.allow.includes('screen-wake-lock'));
+  assert.equal(driveCfg.sandbox, undefined);
 });
 
 test('isLikelyMobileDevice detects phones and touch tablets accurately', () => {

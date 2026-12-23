@@ -95,11 +95,11 @@ export function Navbar() {
               <span className="relative inline-flex items-center mr-2 shrink-0" aria-hidden="true">
                 <SantaHatAccent className="w-5 h-4 absolute -top-2.5 -left-1.5 -rotate-12 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)] pointer-events-none z-10" />
                 <img
-                  src="/icon-192.png"
+                  src="/logo-transparent.png"
                   alt=""
-                  width={30}
-                  height={30}
-                  className="w-[30px] h-[30px] rounded-lg object-cover ring-1 ring-white/15 bg-black"
+                  width={34}
+                  height={34}
+                  className="w-[34px] h-[34px] object-contain"
                 />
               </span>
               Acervo Queer

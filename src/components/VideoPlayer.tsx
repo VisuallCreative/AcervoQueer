@@ -63,7 +63,6 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
   const [showTips, setShowTips] = useState(false);
   const [driveStatus, setDriveStatus] = useState<DriveCheckResult | null>(null);
   const [checkingDrive, setCheckingDrive] = useState(false);
-  const iframeConfig = useMemo(() => buildPlayerIframeConfig(), []);
   const isExpanded = isFullscreen || mobileExpanded;
 
   const [folderView, setFolderView] = useState<'list' | 'grid'>('list');
@@ -90,6 +89,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
 
   const activeUrl = activeOption?.url || clip.videoUrl;
   const parsed = useMemo(() => parseVideoLink(activeUrl), [activeUrl]);
+  const iframeConfig = useMemo(() => buildPlayerIframeConfig(parsed.source), [parsed.source]);
 
   // All derived folder state hooks stay unconditionally above early returns
   const folderVideos = useMemo(() => folderData?.videos ?? [], [folderData]);
@@ -561,6 +561,17 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
             >
               Mostrar player
             </button>
+            {parsed.source === 'gdrive' && (
+              <a
+                href={activeFolderVideo ? activeFolderVideo.viewUrl : parsed.normalizedUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-white/[0.06] border border-white/15 text-[#cbd9ec] hover:bg-white/[0.14] hover:text-white transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                Abrir no Drive
+              </a>
+            )}
           </div>
         )}
       </div>
@@ -780,7 +791,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
         {posterUrl && !isExpanded && (
           <div
             aria-hidden="true"
-            className={`hidden sm:block pointer-events-none absolute inset-x-0 -inset-y-6 rounded-[40px] overflow-hidden -z-10 transition-opacity duration-500 ${
+            className={`hidden sm:block [@media(orientation:landscape)_and_(max-height:560px)]:hidden pointer-events-none absolute inset-x-0 -inset-y-6 rounded-[40px] overflow-hidden -z-10 transition-opacity duration-500 ${
               theaterMode ? 'opacity-55' : 'opacity-30'
             }`}
           >
@@ -797,22 +808,22 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
           ref={containerRef}
           className={
             mobileExpanded
-              ? 'fixed inset-0 z-[70] flex flex-col w-screen h-[100dvh] bg-black overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]'
+              ? 'fixed inset-0 z-[70] flex flex-col w-screen h-[100dvh] bg-black overflow-hidden'
               : isFullscreen
               ? 'relative flex flex-col w-full h-full bg-black overflow-hidden'
-              : `relative -mx-3 sm:mx-0 scroll-mt-2 rounded-none sm:rounded-2xl overflow-hidden border-y sm:border transition-all duration-200 ${
+              : `relative -mx-3 sm:mx-0 [@media(orientation:landscape)_and_(max-height:560px)]:-mx-3 sm:[@media(orientation:landscape)_and_(max-height:560px)]:-mx-6 scroll-mt-2 rounded-none sm:rounded-2xl [@media(orientation:landscape)_and_(max-height:560px)]:rounded-none overflow-hidden border-y sm:border [@media(orientation:landscape)_and_(max-height:560px)]:border-x-0 transition-all duration-200 ${
                   theaterMode
                     ? 'border-sky-300/35 bg-[#040914] shadow-[0_32px_90px_-16px_rgba(2,6,23,0.95)]'
                     : 'border-sky-200/20 bg-[#050b18]/95 shadow-[0_28px_72px_-20px_rgba(2,6,23,0.9)]'
                 }`
           }
         >
-          {/* Video canvas (unclipped on mobile & capped to viewport height in short landscape so Drive's controls never clip) */}
+          {/* Video canvas (full edge-to-edge when expanded; capped to viewport height in short landscape so Drive's controls never clip) */}
           <div
             className={
               isExpanded
-                ? 'relative flex-1 min-h-0 w-full bg-black'
-                : 'relative aspect-video min-h-[240px] sm:min-h-0 [@media(orientation:landscape)_and_(max-height:560px)]:aspect-auto [@media(orientation:landscape)_and_(max-height:560px)]:h-[calc(100dvh-46px)] [@media(orientation:landscape)_and_(max-height:560px)]:min-h-[220px] w-full bg-black'
+                ? 'relative flex-1 min-h-0 w-full h-full bg-black'
+                : 'relative aspect-video min-h-[240px] sm:min-h-0 [@media(orientation:landscape)_and_(max-height:560px)]:aspect-auto [@media(orientation:landscape)_and_(max-height:560px)]:h-[calc(100dvh-42px)] [@media(orientation:landscape)_and_(max-height:560px)]:min-h-[210px] w-full bg-black'
             }
           >
             {!iframeLoaded &&
@@ -829,146 +840,182 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
               src={effectiveEmbedUrl}
               title={`Player de vídeo: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}${activeFolderVideo ? ` — ${activeFolderVideo.displayName}` : ''}`}
               allow={iframeConfig.allow}
-              allowFullScreen={iframeConfig.allowFullScreen}
-              sandbox={iframeConfig.sandbox}
+              {...(iframeConfig.sandbox ? { sandbox: iframeConfig.sandbox } : {})}
               referrerPolicy={iframeConfig.referrerPolicy}
               onLoad={() => setIframeLoaded(true)}
               className="w-full h-full border-0"
             />
+
+            {/* Floating minimal controls in fullscreen/expanded mode — clears Drive's top seekbar, top-right link, and bottom-right controls */}
+            {isExpanded && (
+              <div className="absolute bottom-[max(0.625rem,env(safe-area-inset-bottom))] left-[max(0.625rem,env(safe-area-inset-left))] z-20 inline-flex items-center gap-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 px-1.5 py-1 shadow-lg">
+                {showEpisodeNavButtons && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleGoPrev}
+                      disabled={!canGoPrev}
+                      aria-label="Episódio anterior"
+                      className="inline-flex items-center justify-center h-8 w-8 rounded-full text-[#e2ebf7] hover:bg-white/15 disabled:opacity-35 transition-colors"
+                    >
+                      <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleGoNext}
+                      disabled={!canGoNext}
+                      aria-label="Próximo episódio"
+                      className="inline-flex items-center justify-center h-8 w-8 rounded-full text-[#e2ebf7] hover:bg-white/15 disabled:opacity-35 transition-colors"
+                    >
+                      <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={handleReload}
+                  aria-label="Recarregar player"
+                  className="inline-flex items-center justify-center h-8 w-8 rounded-full text-[#e2ebf7] hover:bg-white/15 transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  aria-label="Sair da tela cheia"
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full text-xs font-medium text-white bg-white/15 hover:bg-white/25 transition-colors"
+                >
+                  <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Sair</span>
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* Subtle spectrum hairline below video canvas (hidden when expanded to maximize video height) */}
+          {/* Subtle spectrum hairline below video canvas (hidden when expanded) */}
           {!isExpanded && (
             <div className="h-[2px] w-full spectrum-rule opacity-65" aria-hidden="true" />
           )}
 
-          {/* Sleek integrated control bar (stays compact single-row in landscape phones) */}
-          <div
-            className={`bg-[#081226]/95 flex justify-between gap-2 ${
-              isExpanded
-                ? 'flex-row items-center h-10 px-3 sm:px-4 py-1'
-                : 'flex-col sm:flex-row sm:items-center px-3.5 sm:px-5 py-2.5 sm:py-3 [@media(orientation:landscape)_and_(max-height:560px)]:flex-row [@media(orientation:landscape)_and_(max-height:560px)]:items-center [@media(orientation:landscape)_and_(max-height:560px)]:h-11 [@media(orientation:landscape)_and_(max-height:560px)]:py-1 [@media(orientation:landscape)_and_(max-height:560px)]:px-3'
-            }`}
-          >
-            {/* Left: Now playing metadata (unboxed) */}
-            <div className="min-w-0 flex-1 flex items-center gap-2 text-xs text-[#9db0cb]">
-              <Play
-                className="w-3.5 h-3.5 text-[#38bdf8] fill-[#38bdf8] shrink-0"
-                aria-hidden="true"
-              />
-              <span className="text-[#f4f7fb] font-medium truncate">{nowPlayingLabel}</span>
-              <span aria-hidden="true" className="text-white/25 shrink-0">
-                ·
-              </span>
-              <span className="whitespace-nowrap shrink-0 text-[#9db0cb]">{nowPlayingSource}</span>
-              {!hasTopDeckTabs && counterText && (
-                <>
-                  <span aria-hidden="true" className="text-white/25 shrink-0 hidden sm:inline">
-                    ·
-                  </span>
-                  <span className="whitespace-nowrap shrink-0 tabular-nums text-[#7e92b0] hidden sm:inline">
-                    {counterText}
-                  </span>
-                </>
-              )}
-            </div>
+          {/* Sleek integrated control bar (hidden in expanded mode so video fills 100% of screen; stays compact single-row in landscape phones) */}
+          {!isExpanded && (
+            <div className="bg-[#081226]/95 flex justify-between gap-2 flex-col sm:flex-row sm:items-center px-3.5 sm:px-5 py-2.5 sm:py-3 [@media(orientation:landscape)_and_(max-height:560px)]:flex-row [@media(orientation:landscape)_and_(max-height:560px)]:items-center [@media(orientation:landscape)_and_(max-height:560px)]:h-10 [@media(orientation:landscape)_and_(max-height:560px)]:py-0.5 [@media(orientation:landscape)_and_(max-height:560px)]:px-3">
+              {/* Left: Now playing metadata (unboxed) */}
+              <div className="min-w-0 flex-1 flex items-center gap-2 text-xs text-[#9db0cb]">
+                <Play
+                  className="w-3.5 h-3.5 text-[#38bdf8] fill-[#38bdf8] shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="text-[#f4f7fb] font-medium truncate">{nowPlayingLabel}</span>
+                <span aria-hidden="true" className="text-white/25 shrink-0">
+                  ·
+                </span>
+                <span className="whitespace-nowrap shrink-0 text-[#9db0cb]">{nowPlayingSource}</span>
+                {!hasTopDeckTabs && counterText && (
+                  <>
+                    <span aria-hidden="true" className="text-white/25 shrink-0 hidden sm:inline">
+                      ·
+                    </span>
+                    <span className="whitespace-nowrap shrink-0 tabular-nums text-[#7e92b0] hidden sm:inline">
+                      {counterText}
+                    </span>
+                  </>
+                )}
+              </div>
 
-            {/* Right: Real working controls */}
-            <div className="flex items-center justify-between sm:justify-end [@media(orientation:landscape)_and_(max-height:560px)]:justify-end gap-1.5 sm:gap-2 shrink-0">
-              {showEpisodeNavButtons && (
-                <div className="inline-flex items-center gap-1 mr-1">
-                  <button
-                    type="button"
-                    onClick={handleGoPrev}
-                    disabled={!canGoPrev}
-                    title={
-                      episodeNav?.prevLabel
-                        ? `Anterior: ${episodeNav.prevLabel} ([)`
-                        : 'Episódio anterior ([)'
-                    }
-                    className="inline-flex items-center gap-1 h-9 px-2.5 sm:px-3 rounded-xl text-xs font-medium border border-white/12 bg-white/[0.04] text-[#e2ebf7] hover:bg-white/[0.1] hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
-                  >
-                    <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span className="hidden xs:inline sm:inline">Anterior</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleGoNext}
-                    disabled={!canGoNext}
-                    title={
-                      episodeNav?.nextLabel
-                        ? `Próximo: ${episodeNav.nextLabel} (])`
-                        : 'Próximo episódio (])'
-                    }
-                    className="inline-flex items-center gap-1 h-9 px-2.5 sm:px-3 rounded-xl text-xs font-semibold border border-[#38bdf8]/40 bg-[#3b82f6]/20 text-white hover:bg-[#3b82f6]/35 disabled:opacity-35 disabled:border-white/12 disabled:bg-white/[0.04] disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
-                  >
-                    <span>Próximo</span>
-                    <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  </button>
-                </div>
-              )}
-
-              <div className="flex items-center gap-1">
-                {activeFolderVideo && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIframeLoaded(false);
-                      setLoadSlow(false);
-                      setShowRawFolder(true);
-                    }}
-                    title="Abrir lista de episódios"
-                    aria-label="Abrir lista de episódios"
-                    className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-[#9db0cb] hover:text-white hover:bg-white/[0.08] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
-                  >
-                    <Folder className="w-4 h-4" aria-hidden="true" />
-                  </button>
+              {/* Right: Real working controls */}
+              <div className="flex items-center justify-between sm:justify-end [@media(orientation:landscape)_and_(max-height:560px)]:justify-end gap-1.5 sm:gap-2 shrink-0">
+                {showEpisodeNavButtons && (
+                  <div className="inline-flex items-center gap-1 mr-1">
+                    <button
+                      type="button"
+                      onClick={handleGoPrev}
+                      disabled={!canGoPrev}
+                      title={
+                        episodeNav?.prevLabel
+                          ? `Anterior: ${episodeNav.prevLabel} ([)`
+                          : 'Episódio anterior ([)'
+                      }
+                      className="inline-flex items-center gap-1 h-9 [@media(orientation:landscape)_and_(max-height:560px)]:h-8 px-2.5 sm:px-3 rounded-xl text-xs font-medium border border-white/12 bg-white/[0.04] text-[#e2ebf7] hover:bg-white/[0.1] hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                    >
+                      <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span className="hidden xs:inline sm:inline">Anterior</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleGoNext}
+                      disabled={!canGoNext}
+                      title={
+                        episodeNav?.nextLabel
+                          ? `Próximo: ${episodeNav.nextLabel} (])`
+                          : 'Próximo episódio (])'
+                      }
+                      className="inline-flex items-center gap-1 h-9 [@media(orientation:landscape)_and_(max-height:560px)]:h-8 px-2.5 sm:px-3 rounded-xl text-xs font-semibold border border-[#38bdf8]/40 bg-[#3b82f6]/20 text-white hover:bg-[#3b82f6]/35 disabled:opacity-35 disabled:border-white/12 disabled:bg-white/[0.04] disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                    >
+                      <span>Próximo</span>
+                      <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    </button>
+                  </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={handleReload}
-                  title="Recarregar player"
-                  aria-label="Recarregar player"
-                  className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-[#9db0cb] hover:text-white hover:bg-white/[0.08] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
-                >
-                  <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTheaterMode((prev) => !prev)}
-                  aria-pressed={theaterMode}
-                  title={theaterMode ? 'Sair do modo cinema (C)' : 'Modo cinema (C)'}
-                  aria-label={theaterMode ? 'Sair do modo cinema' : 'Modo cinema'}
-                  className={`hidden sm:inline-flex items-center justify-center h-9 w-9 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
-                    theaterMode
-                      ? 'bg-[#3b82f6]/25 text-[#7dd3fc] hover:bg-[#3b82f6]/35'
-                      : 'text-[#9db0cb] hover:text-white hover:bg-white/[0.08]'
-                  }`}
-                >
-                  <RectangleHorizontal className="w-4 h-4" aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={toggleFullscreen}
-                  title={isExpanded ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'}
-                  aria-label={isExpanded ? 'Sair da tela cheia' : 'Tela cheia'}
-                  className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 sm:px-0 sm:w-9 rounded-xl text-[#cbd9ec] hover:text-white hover:bg-white/[0.1] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
-                >
-                  {isExpanded ? (
-                    <Minimize2 className="w-4 h-4" aria-hidden="true" />
-                  ) : (
-                    <Maximize2 className="w-4 h-4" aria-hidden="true" />
+                <div className="flex items-center gap-1">
+                  {activeFolderVideo && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIframeLoaded(false);
+                        setLoadSlow(false);
+                        setShowRawFolder(true);
+                      }}
+                      title="Abrir lista de episódios"
+                      aria-label="Abrir lista de episódios"
+                      className="inline-flex items-center justify-center h-9 w-9 [@media(orientation:landscape)_and_(max-height:560px)]:h-8 [@media(orientation:landscape)_and_(max-height:560px)]:w-8 rounded-xl text-[#9db0cb] hover:text-white hover:bg-white/[0.08] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                    >
+                      <Folder className="w-4 h-4" aria-hidden="true" />
+                    </button>
                   )}
-                  <span className="sm:hidden text-[11px] font-medium">
-                    {isExpanded ? 'Sair' : 'Expandir'}
-                  </span>
-                </button>
+
+                  <button
+                    type="button"
+                    onClick={handleReload}
+                    title="Recarregar player"
+                    aria-label="Recarregar player"
+                    className="inline-flex items-center justify-center h-9 w-9 [@media(orientation:landscape)_and_(max-height:560px)]:h-8 [@media(orientation:landscape)_and_(max-height:560px)]:w-8 rounded-xl text-[#9db0cb] hover:text-white hover:bg-white/[0.08] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                  >
+                    <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTheaterMode((prev) => !prev)}
+                    aria-pressed={theaterMode}
+                    title={theaterMode ? 'Sair do modo cinema (C)' : 'Modo cinema (C)'}
+                    aria-label={theaterMode ? 'Sair do modo cinema' : 'Modo cinema'}
+                    className={`hidden sm:inline-flex [@media(orientation:landscape)_and_(max-height:560px)]:hidden items-center justify-center h-9 w-9 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
+                      theaterMode
+                        ? 'bg-[#3b82f6]/25 text-[#7dd3fc] hover:bg-[#3b82f6]/35'
+                        : 'text-[#9db0cb] hover:text-white hover:bg-white/[0.08]'
+                    }`}
+                  >
+                    <RectangleHorizontal className="w-4 h-4" aria-hidden="true" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={toggleFullscreen}
+                    title="Tela cheia (F)"
+                    aria-label="Tela cheia"
+                    className="inline-flex items-center justify-center gap-1.5 h-9 [@media(orientation:landscape)_and_(max-height:560px)]:h-8 px-2.5 sm:px-0 sm:w-9 [@media(orientation:landscape)_and_(max-height:560px)]:px-2.5 [@media(orientation:landscape)_and_(max-height:560px)]:w-auto rounded-xl text-[#cbd9ec] hover:text-white hover:bg-white/[0.1] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                  >
+                    <Maximize2 className="w-4 h-4" aria-hidden="true" />
+                    <span className="sm:hidden [@media(orientation:landscape)_and_(max-height:560px)]:inline text-[11px] font-medium">
+                      Expandir
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Drive folder episodes selector (hidden in fullscreen so video fills 100% of screen) */}
           {!isExpanded && activeFolderVideo && visibleFolderVideos.length > 1 && (
@@ -1090,6 +1137,16 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
               >
                 Recarregar player
               </button>
+              {' · '}
+              <a
+                href={activeFolderVideo ? activeFolderVideo.viewUrl : parsed.normalizedUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#cbd9ec] underline underline-offset-4 hover:text-white transition-colors inline-flex items-center gap-1"
+              >
+                Abrir no Drive
+                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+              </a>
             </p>
 
             <button

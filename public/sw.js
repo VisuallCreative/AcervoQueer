@@ -1,6 +1,6 @@
 importScripts("https://cdn.pushalert.co/sw-92322.js");
 
-const STATIC_CACHE = 'acervo-static-v6';
+const STATIC_CACHE = 'acervo-static-v7';
 const POSTER_CACHE = 'acervo-posters-v1';
 const MAX_POSTERS = 120;
 

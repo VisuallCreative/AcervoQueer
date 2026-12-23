@@ -21,11 +21,11 @@ export function Footer() {
             <div className="md:col-span-5">
               <p className="font-serif text-2xl sm:text-3xl font-semibold text-[#f4f7fb] tracking-tight flex items-center gap-2.5">
                 <img
-                  src="/icon-192.png"
+                  src="/logo-transparent.png"
                   alt=""
-                  width={36}
-                  height={36}
-                  className="w-9 h-9 rounded-xl object-cover ring-1 ring-white/15 bg-black shrink-0"
+                  width={40}
+                  height={40}
+                  className="w-10 h-10 object-contain shrink-0"
                 />
                 <span>Acervo Queer <span aria-hidden="true">🏳️‍🌈</span></span>
               </p>
