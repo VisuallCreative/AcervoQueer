@@ -84,7 +84,7 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 px-3 sm:px-6 pt-3">
+      <header className="sticky top-0 [@media(orientation:landscape)_and_(max-height:560px)]:static z-40 px-3 sm:px-6 pt-3 [@media(orientation:landscape)_and_(max-height:560px)]:pt-2">
         <div className="relative max-w-7xl mx-auto rounded-2xl bg-[#061024]/78 backdrop-blur-2xl border border-amber-100/[0.16] shadow-[0_14px_40px_-14px_rgba(2,6,23,0.9),0_6px_26px_-14px_rgba(244,63,94,0.20)] overflow-visible">
           <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
             <Link

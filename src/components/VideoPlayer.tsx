@@ -28,10 +28,13 @@ import {
   getDriveFolderGroups,
 } from '../utils/driveFolderApi';
 import {
+  buildPlayerIframeConfig,
   formatEpisodeCounter,
   getAdjacentVideoId,
+  isLikelyMobileDevice,
   shouldHandlePlayerShortcut,
 } from '../utils/playerHelpers';
+import { resolvePosterSrc } from '../utils/posterCache';
 import { parseVideoLink } from '../utils/videoParser';
 
 export interface VideoPlayerEpisodeNav {
@@ -55,10 +58,13 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
   const [loadSlow, setLoadSlow] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
   const [showTips, setShowTips] = useState(false);
   const [driveStatus, setDriveStatus] = useState<DriveCheckResult | null>(null);
   const [checkingDrive, setCheckingDrive] = useState(false);
+  const iframeConfig = useMemo(() => buildPlayerIframeConfig(), []);
+  const isExpanded = isFullscreen || mobileExpanded;
 
   const [folderView, setFolderView] = useState<'list' | 'grid'>('list');
   const [folderEpisodesLayout, setFolderEpisodesLayout] = useState<'grid' | 'list'>('grid');
@@ -164,19 +170,91 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
     setReloadKey((k) => k + 1);
   }, []);
 
-  const toggleFullscreen = useCallback(async () => {
-    const el = containerRef.current;
-    if (!el) return;
+  const lockLandscapeIfMobile = useCallback(async () => {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
+    if (
+      !isLikelyMobileDevice({
+        userAgent: navigator.userAgent,
+        maxTouchPoints: navigator.maxTouchPoints,
+        viewportWidth: window.innerWidth,
+      })
+    ) {
+      return;
+    }
     try {
-      if (!document.fullscreenElement) {
-        await el.requestFullscreen();
-      } else {
-        await document.exitFullscreen();
+      const orientation = screen.orientation as ScreenOrientation & {
+        lock?: (mode: string) => Promise<void>;
+      };
+      if (orientation && typeof orientation.lock === 'function') {
+        await orientation.lock('landscape');
       }
     } catch {
-      // Fullscreen may be restricted by browser iframe policy
+      // Some browsers / iOS Safari disallow programmatic orientation locks.
     }
   }, []);
+
+  const unlockOrientationSafe = useCallback(() => {
+    try {
+      const orientation = screen.orientation as ScreenOrientation & {
+        unlock?: () => void;
+      };
+      if (orientation && typeof orientation.unlock === 'function') {
+        orientation.unlock();
+      }
+    } catch {
+      // Ignore unsupported unlock calls.
+    }
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    if (mobileExpanded) {
+      setMobileExpanded(false);
+      unlockOrientationSafe();
+      return;
+    }
+
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const el = containerRef.current as
+      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+      | null;
+    if (!el) return;
+
+    const currentlyFullscreen = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+    if (currentlyFullscreen) {
+      try {
+        if (doc.exitFullscreen) {
+          await doc.exitFullscreen();
+        } else if (doc.webkitExitFullscreen) {
+          await doc.webkitExitFullscreen();
+        }
+      } catch {
+        // Ignore exit failure.
+      }
+      unlockOrientationSafe();
+      return;
+    }
+
+    try {
+      if (el.requestFullscreen) {
+        await el.requestFullscreen();
+        void lockLandscapeIfMobile();
+        return;
+      }
+      if (el.webkitRequestFullscreen) {
+        await el.webkitRequestFullscreen();
+        void lockLandscapeIfMobile();
+        return;
+      }
+    } catch {
+      // Native fullscreen unavailable (e.g. iOS Safari or restricted WebView); use expanded fallback below.
+    }
+
+    setMobileExpanded(true);
+    void lockLandscapeIfMobile();
+  }, [mobileExpanded, lockLandscapeIfMobile, unlockOrientationSafe]);
 
   useEffect(() => {
     setIframeLoaded(false);
@@ -272,7 +350,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
     reloadKey,
   ]);
 
-  // Reveal gentle recovery buttons if iframe takes too long to respond
+  // Reveal gentle recovery buttons if iframe takes too long to respond on mobile
   useEffect(() => {
     if (iframeLoaded || folderLoading) {
       setLoadSlow(false);
@@ -280,21 +358,44 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
     }
     const timer = window.setTimeout(() => {
       setLoadSlow(true);
-    }, 8000);
+    }, 5000);
     return () => window.clearTimeout(timer);
   }, [iframeLoaded, folderLoading, activeUrl, activeFolderVideoId, reloadKey]);
 
   useEffect(() => {
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
     const onFullscreenChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const next = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+      setIsFullscreen(next);
+      if (!next) {
+        unlockOrientationSafe();
+      }
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
-  }, []);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+    };
+  }, [unlockOrientationSafe]);
+
+  useEffect(() => {
+    if (!mobileExpanded) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileExpanded]);
 
   // Lock page scroll subtly in theater mode and support Escape / C / F / [ / ]
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && mobileExpanded) {
+        setMobileExpanded(false);
+        unlockOrientationSafe();
+        return;
+      }
       if (e.key === 'Escape' && theaterMode) {
         setTheaterMode(false);
         return;
@@ -315,10 +416,10 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [theaterMode, toggleFullscreen, canGoPrev, canGoNext, handleGoPrev, handleGoNext]);
+  }, [theaterMode, mobileExpanded, unlockOrientationSafe, toggleFullscreen, canGoPrev, canGoNext, handleGoPrev, handleGoNext]);
 
   const warningBlur = hasContentWarning(clip.contentWarning);
-  const posterUrl = clip.posterUrl?.trim() || '';
+  const posterUrl = useMemo(() => resolvePosterSrc(clip.posterUrl?.trim()) || '', [clip.posterUrl]);
 
   const audioSwitcher =
     audioOptions.length > 1 ? (
@@ -426,8 +527,8 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
-          className={`absolute inset-0 w-full h-full object-cover scale-110 opacity-25 transition-opacity duration-300 ${
-            warningBlur ? 'blur-2xl' : 'blur-xl'
+          className={`absolute inset-0 w-full h-full object-cover scale-105 opacity-20 transition-opacity duration-300 ${
+            warningBlur ? 'blur-lg' : 'blur-md'
           }`}
         />
       )}
@@ -452,6 +553,13 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
               Recarregar
+            </button>
+            <button
+              type="button"
+              onClick={() => setIframeLoaded(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-[#3b82f6]/25 border border-[#38bdf8]/40 text-[#e0f2fe] hover:bg-[#3b82f6]/40 transition-colors"
+            >
+              Mostrar player
             </button>
           </div>
         )}
@@ -668,11 +776,11 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
       )}
 
       {/* Cinema stage wrapper with subtle poster halo */}
-      <div className="relative">
-        {posterUrl && (
+      <div className={isExpanded ? 'relative' : 'relative z-[35]'}>
+        {posterUrl && !isExpanded && (
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-x-0 -inset-y-3 sm:-inset-6 rounded-[40px] overflow-hidden -z-10 transition-opacity duration-500 ${
+            className={`hidden sm:block pointer-events-none absolute inset-x-0 -inset-y-6 rounded-[40px] overflow-hidden -z-10 transition-opacity duration-500 ${
               theaterMode ? 'opacity-55' : 'opacity-30'
             }`}
           >
@@ -680,21 +788,33 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
               src={posterUrl}
               alt=""
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover blur-[64px] scale-110"
+              className="w-full h-full object-cover blur-[56px] scale-110"
             />
           </div>
         )}
 
         <div
           ref={containerRef}
-          className={`relative -mx-3 sm:mx-0 rounded-none sm:rounded-2xl overflow-hidden border-y sm:border transition-all duration-200 ${
-            theaterMode
-              ? 'border-sky-300/35 bg-[#040914] shadow-[0_32px_90px_-16px_rgba(2,6,23,0.95)]'
-              : 'border-sky-200/20 bg-[#050b18]/95 shadow-[0_28px_72px_-20px_rgba(2,6,23,0.9)]'
-          }`}
+          className={
+            mobileExpanded
+              ? 'fixed inset-0 z-[70] flex flex-col w-screen h-[100dvh] bg-black overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]'
+              : isFullscreen
+              ? 'relative flex flex-col w-full h-full bg-black overflow-hidden'
+              : `relative -mx-3 sm:mx-0 scroll-mt-2 rounded-none sm:rounded-2xl overflow-hidden border-y sm:border transition-all duration-200 ${
+                  theaterMode
+                    ? 'border-sky-300/35 bg-[#040914] shadow-[0_32px_90px_-16px_rgba(2,6,23,0.95)]'
+                    : 'border-sky-200/20 bg-[#050b18]/95 shadow-[0_28px_72px_-20px_rgba(2,6,23,0.9)]'
+                }`
+          }
         >
-          {/* Video canvas (unclipped square edges on mobile so Drive's top bar & pop-out never clip) */}
-          <div className="relative aspect-video min-h-[240px] sm:min-h-0 w-full bg-black">
+          {/* Video canvas (unclipped on mobile & capped to viewport height in short landscape so Drive's controls never clip) */}
+          <div
+            className={
+              isExpanded
+                ? 'relative flex-1 min-h-0 w-full bg-black'
+                : 'relative aspect-video min-h-[240px] sm:min-h-0 [@media(orientation:landscape)_and_(max-height:560px)]:aspect-auto [@media(orientation:landscape)_and_(max-height:560px)]:h-[calc(100dvh-46px)] [@media(orientation:landscape)_and_(max-height:560px)]:min-h-[220px] w-full bg-black'
+            }
+          >
             {!iframeLoaded &&
               loadingBackdrop(
                 checkingDrive
@@ -708,20 +828,30 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
               key={`${clip.id}-${activeOption?.id ?? 'default'}-${activeFolderVideo?.id ?? 'direct'}-${reloadKey}`}
               src={effectiveEmbedUrl}
               title={`Player de vídeo: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}${activeFolderVideo ? ` — ${activeFolderVideo.displayName}` : ''}`}
-              allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-              sandbox="allow-scripts allow-same-origin allow-presentation"
+              allow={iframeConfig.allow}
+              allowFullScreen={iframeConfig.allowFullScreen}
+              sandbox={iframeConfig.sandbox}
+              referrerPolicy={iframeConfig.referrerPolicy}
               onLoad={() => setIframeLoaded(true)}
               className="w-full h-full border-0"
             />
           </div>
 
-          {/* Subtle spectrum hairline below video canvas (away from Drive's top scrubber) */}
-          <div className="h-[2px] w-full spectrum-rule opacity-65" aria-hidden="true" />
+          {/* Subtle spectrum hairline below video canvas (hidden when expanded to maximize video height) */}
+          {!isExpanded && (
+            <div className="h-[2px] w-full spectrum-rule opacity-65" aria-hidden="true" />
+          )}
 
-          {/* Sleek integrated control bar */}
-          <div className="bg-[#081226]/95 px-3.5 sm:px-5 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          {/* Sleek integrated control bar (stays compact single-row in landscape phones) */}
+          <div
+            className={`bg-[#081226]/95 flex justify-between gap-2 ${
+              isExpanded
+                ? 'flex-row items-center h-10 px-3 sm:px-4 py-1'
+                : 'flex-col sm:flex-row sm:items-center px-3.5 sm:px-5 py-2.5 sm:py-3 [@media(orientation:landscape)_and_(max-height:560px)]:flex-row [@media(orientation:landscape)_and_(max-height:560px)]:items-center [@media(orientation:landscape)_and_(max-height:560px)]:h-11 [@media(orientation:landscape)_and_(max-height:560px)]:py-1 [@media(orientation:landscape)_and_(max-height:560px)]:px-3'
+            }`}
+          >
             {/* Left: Now playing metadata (unboxed) */}
-            <div className="min-w-0 flex items-center gap-2 text-xs text-[#9db0cb]">
+            <div className="min-w-0 flex-1 flex items-center gap-2 text-xs text-[#9db0cb]">
               <Play
                 className="w-3.5 h-3.5 text-[#38bdf8] fill-[#38bdf8] shrink-0"
                 aria-hidden="true"
@@ -744,7 +874,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
             </div>
 
             {/* Right: Real working controls */}
-            <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center justify-between sm:justify-end [@media(orientation:landscape)_and_(max-height:560px)]:justify-end gap-1.5 sm:gap-2 shrink-0">
               {showEpisodeNavButtons && (
                 <div className="inline-flex items-center gap-1 mr-1">
                   <button
@@ -823,22 +953,25 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                 <button
                   type="button"
                   onClick={toggleFullscreen}
-                  title={isFullscreen ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'}
-                  aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-                  className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-[#cbd9ec] hover:text-white hover:bg-white/[0.1] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                  title={isExpanded ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'}
+                  aria-label={isExpanded ? 'Sair da tela cheia' : 'Tela cheia'}
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 sm:px-0 sm:w-9 rounded-xl text-[#cbd9ec] hover:text-white hover:bg-white/[0.1] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
                 >
-                  {isFullscreen ? (
+                  {isExpanded ? (
                     <Minimize2 className="w-4 h-4" aria-hidden="true" />
                   ) : (
                     <Maximize2 className="w-4 h-4" aria-hidden="true" />
                   )}
+                  <span className="sm:hidden text-[11px] font-medium">
+                    {isExpanded ? 'Sair' : 'Expandir'}
+                  </span>
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Drive folder episodes selector */}
-          {activeFolderVideo && visibleFolderVideos.length > 1 && (
+          {/* Drive folder episodes selector (hidden in fullscreen so video fills 100% of screen) */}
+          {!isExpanded && activeFolderVideo && visibleFolderVideos.length > 1 && (
             <div className="bg-[#060f22]/90 border-t border-sky-200/12 p-4 sm:p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs text-[#9db0cb]">
@@ -973,23 +1106,21 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
           {showTips && (
             <div className="rounded-2xl border border-sky-200/15 bg-[#081326]/80 px-4 py-3 text-xs text-[#cbd9ec] grid grid-cols-1 sm:grid-cols-3 gap-3 leading-relaxed">
               <div>
-                <p className="font-medium text-[#f4f7fb] mb-0.5">Qualidade e legendas</p>
+                <p className="font-medium text-[#f4f7fb] mb-0.5">No celular</p>
                 <p className="text-[#9db0cb]">
-                  Ajuste resolução, volume e velocidade direto no ícone de engrenagem dentro do vídeo.
+                  Se a tela cheia do player travar ou não girar, use o botão <strong className="text-[#cbd9ec]">Expandir</strong> na barra logo abaixo do vídeo.
                 </p>
               </div>
               <div>
                 <p className="font-medium text-[#f4f7fb] mb-0.5">Se demorar a carregar</p>
                 <p className="text-[#9db0cb]">
-                  Caso o vídeo apresente limite temporário de acessos, aguarde alguns minutos e toque em recarregar.
+                  Caso trave na bolinha de carregamento, toque em <strong className="text-[#cbd9ec]">Mostrar player</strong> ou <strong className="text-[#cbd9ec]">Recarregar</strong>.
                 </p>
               </div>
               <div>
-                <p className="font-medium text-[#f4f7fb] mb-0.5">Atalhos no teclado</p>
+                <p className="font-medium text-[#f4f7fb] mb-0.5">Qualidade e legendas</p>
                 <p className="text-[#9db0cb]">
-                  <span className="font-mono text-[#7dd3fc]">C</span> modo cinema ·{' '}
-                  <span className="font-mono text-[#7dd3fc]">F</span> tela cheia ·{' '}
-                  <span className="font-mono text-[#7dd3fc]">[ ]</span> episódios
+                  Ajuste resolução, volume e velocidade direto na engrenagem dentro do vídeo.
                 </p>
               </div>
             </div>

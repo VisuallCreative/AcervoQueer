@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildPlayerIframeConfig,
   formatEpisodeCounter,
   getAdjacentIndices,
   getAdjacentVideoId,
+  isLikelyMobileDevice,
   shouldHandlePlayerShortcut,
 } from './playerHelpers';
 
@@ -39,4 +41,21 @@ test('getAdjacentVideoId navigates forward and backward safely', () => {
   assert.equal(getAdjacentVideoId('ep2', list, -1), 'ep1');
   assert.equal(getAdjacentVideoId('ep3', list, 1), null);
   assert.equal(getAdjacentVideoId('missing', list, 1), null);
+});
+
+test('buildPlayerIframeConfig enables mobile fullscreen without allowing popups', () => {
+  const cfg = buildPlayerIframeConfig();
+  assert.equal(cfg.allowFullScreen, true);
+  assert.ok(cfg.allow.includes('fullscreen'));
+  assert.ok(cfg.allow.includes('screen-wake-lock'));
+  assert.ok(cfg.sandbox.includes('allow-forms'));
+  assert.equal(cfg.sandbox.includes('allow-popups'), false);
+  assert.equal(cfg.sandbox.includes('allow-top-navigation'), false);
+});
+
+test('isLikelyMobileDevice detects phones and touch tablets accurately', () => {
+  assert.equal(isLikelyMobileDevice({ userAgent: 'Mozilla/5.0 (Linux; Android 14)' }), true);
+  assert.equal(isLikelyMobileDevice({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)' }), true);
+  assert.equal(isLikelyMobileDevice({ userAgent: 'Mozilla/5.0 (Macintosh)', maxTouchPoints: 5, viewportWidth: 820 }), true);
+  assert.equal(isLikelyMobileDevice({ userAgent: 'Mozilla/5.0 (Windows NT 10.0)', maxTouchPoints: 0, viewportWidth: 1440 }), false);
 });

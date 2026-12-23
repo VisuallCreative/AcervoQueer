@@ -3,6 +3,13 @@ export interface ShortcutTargetLike {
   isContentEditable?: boolean;
 }
 
+export interface PlayerIframeConfig {
+  allow: string;
+  allowFullScreen: boolean;
+  sandbox: string;
+  referrerPolicy: 'no-referrer-when-downgrade';
+}
+
 export function getAdjacentIndices(
   currentIndex: number,
   total: number
@@ -42,4 +49,29 @@ export function getAdjacentVideoId(
   const nextIndex = index + delta;
   if (nextIndex < 0 || nextIndex >= items.length) return null;
   return items[nextIndex].id;
+}
+
+/**
+ * Mobile-safe iframe permissions for embedded players: enables native fullscreen,
+ * screen wake lock, and internal form controls without allowing popups or top
+ * navigation that bounce visitors away from the site.
+ */
+export function buildPlayerIframeConfig(): PlayerIframeConfig {
+  return {
+    allow: 'autoplay; fullscreen; encrypted-media; picture-in-picture; screen-wake-lock',
+    allowFullScreen: true,
+    sandbox: 'allow-scripts allow-same-origin allow-presentation allow-forms',
+    referrerPolicy: 'no-referrer-when-downgrade',
+  };
+}
+
+export function isLikelyMobileDevice(params: {
+  userAgent?: string;
+  maxTouchPoints?: number;
+  viewportWidth?: number;
+}): boolean {
+  const ua = (params.userAgent || '').toLowerCase();
+  if (/android|iphone|ipad|ipod|mobile|samsungbrowser|wv\)/.test(ua)) return true;
+  if ((params.maxTouchPoints ?? 0) > 1 && (params.viewportWidth ?? 1440) <= 1024) return true;
+  return false;
 }
