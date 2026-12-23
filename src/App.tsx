@@ -10,6 +10,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
 import { LaunchGate } from './components/LaunchGate';
 import { Navbar } from './components/Navbar';
+import { SeoManager } from './components/SeoManager';
 import { CatalogProvider } from './context/CatalogContext';
 import { LibraryProvider } from './context/LibraryContext';
 import { HomePage } from './pages/HomePage';
@@ -74,6 +75,7 @@ export default function App() {
         <LibraryProvider>
           <BrowserRouter>
             <ScrollToTop />
+            <SeoManager />
             <LaunchGate>
               <div className="min-h-screen flex flex-col ambient-backdrop text-[#f4f7fb]">
                 <Navbar />

@@ -45,7 +45,9 @@ function shouldBypass(url) {
   if (
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/.well-known/') ||
-    url.pathname === '/drive-folders-cache.json'
+    url.pathname === '/drive-folders-cache.json' ||
+    url.pathname === '/robots.txt' ||
+    url.pathname === '/sitemap.xml'
   ) {
     return true;
   }
