@@ -257,6 +257,51 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidDateKey(key) {
+      return key is string && key.size() == 10 && key.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidCounterDelta(next, prev) {
+      return next is int && prev is int && next >= prev && next <= prev + 1;
+    }
+
+    function isValidAnalyticsSummary(data) {
+      return data.keys().hasAll([
+          'totalVisits', 'uniqueVisitors', 'totalTitleViews', 'signedInVisits', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'totalVisits', 'uniqueVisitors', 'totalTitleViews', 'signedInVisits', 'updatedAt'
+        ]) &&
+        data.totalVisits is int && data.totalVisits >= 0 &&
+        data.uniqueVisitors is int && data.uniqueVisitors >= 0 &&
+        data.totalTitleViews is int && data.totalTitleViews >= 0 &&
+        data.signedInVisits is int && data.signedInVisits >= 0 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDailyAnalytics(data, dateKey) {
+      return data.keys().hasAll([
+          'date', 'visits', 'uniqueVisitors', 'titleViews', 'signedInVisits', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'date', 'visits', 'uniqueVisitors', 'titleViews', 'signedInVisits', 'updatedAt'
+        ]) &&
+        data.date is string && data.date == dateKey && isValidDateKey(data.date) &&
+        data.visits is int && data.visits >= 0 &&
+        data.uniqueVisitors is int && data.uniqueVisitors >= 0 &&
+        data.titleViews is int && data.titleViews >= 0 &&
+        data.signedInVisits is int && data.signedInVisits >= 0 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTitleViews(data, clipId) {
+      return data.keys().hasAll(['clipId', 'views', 'updatedAt']) &&
+        data.keys().hasOnly(['clipId', 'views', 'updatedAt']) &&
+        data.clipId is string && data.clipId == clipId && isValidId(data.clipId) &&
+        data.views is int && data.views >= 0 &&
+        data.updatedAt is timestamp;
+    }
+
     match /clips/{clipId} {
       allow list: if true;
       allow get: if isValidId(clipId);
@@ -428,6 +473,69 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'kind', 'clipId', 'href', 'updatedAt']);
       allow delete: if isSignedIn() && isValidId(notificationId) && isAdmin();
+    }
+
+    match /siteAnalytics/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && docId == 'summary' && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(docId) && docId == 'summary' &&
+        isValidAnalyticsSummary(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().totalVisits <= 1 &&
+        incoming().uniqueVisitors <= 1 &&
+        incoming().totalTitleViews <= 1 &&
+        incoming().signedInVisits <= 1;
+      allow update: if isValidId(docId) && docId == 'summary' &&
+        isValidAnalyticsSummary(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalVisits', 'uniqueVisitors', 'totalTitleViews', 'signedInVisits', 'updatedAt'
+        ]) &&
+        isValidCounterDelta(incoming().totalVisits, existing().totalVisits) &&
+        isValidCounterDelta(incoming().uniqueVisitors, existing().uniqueVisitors) &&
+        isValidCounterDelta(incoming().totalTitleViews, existing().totalTitleViews) &&
+        isValidCounterDelta(incoming().signedInVisits, existing().signedInVisits);
+      allow delete: if false;
+    }
+
+    match /siteAnalyticsDaily/{dateKey} {
+      allow list: if isSignedIn() && isAdmin();
+      allow get: if isSignedIn() && isValidDateKey(dateKey) && isAdmin();
+      allow create: if isValidDateKey(dateKey) &&
+        isValidDailyAnalytics(incoming(), dateKey) &&
+        incoming().updatedAt == request.time &&
+        incoming().visits <= 1 &&
+        incoming().uniqueVisitors <= 1 &&
+        incoming().titleViews <= 1 &&
+        incoming().signedInVisits <= 1;
+      allow update: if isValidDateKey(dateKey) &&
+        isValidDailyAnalytics(incoming(), dateKey) &&
+        incoming().date == existing().date &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'visits', 'uniqueVisitors', 'titleViews', 'signedInVisits', 'updatedAt'
+        ]) &&
+        isValidCounterDelta(incoming().visits, existing().visits) &&
+        isValidCounterDelta(incoming().uniqueVisitors, existing().uniqueVisitors) &&
+        isValidCounterDelta(incoming().titleViews, existing().titleViews) &&
+        isValidCounterDelta(incoming().signedInVisits, existing().signedInVisits);
+      allow delete: if false;
+    }
+
+    match /titleViews/{clipId} {
+      allow list: if isSignedIn() && isAdmin();
+      allow get: if isSignedIn() && isValidId(clipId) && isAdmin();
+      allow create: if isValidId(clipId) &&
+        isValidTitleViews(incoming(), clipId) &&
+        incoming().views == 1 &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(clipId) &&
+        isValidTitleViews(incoming(), clipId) &&
+        incoming().clipId == existing().clipId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['views', 'updatedAt']) &&
+        isValidCounterDelta(incoming().views, existing().views);
+      allow delete: if isSignedIn() && isValidId(clipId) && isAdmin();
     }
 
     match /test/{docId} {

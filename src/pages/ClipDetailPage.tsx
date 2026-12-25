@@ -8,6 +8,7 @@ import { ShareLinkButton } from '../components/ShareLinkButton';
 import { VideoPlayer, VideoPlayerEpisodeNav } from '../components/VideoPlayer';
 import { WatchAuthPromptModal } from '../components/WatchAuthPromptModal';
 import { useCatalog } from '../context/CatalogContext';
+import { recordTitleViewIfNeeded } from '../services/analyticsService';
 import { getEndingTypeLabel } from '../utils/advancedFilters';
 import { formatAudioSummary } from '../utils/audioOptions';
 import { getRelatedClips, getSimilarRecommendations } from '../utils/catalogFilters';
@@ -36,6 +37,7 @@ export function ClipDetailPage() {
     recommendations,
     getCategoryName,
     loading,
+    authReady,
     isAdmin,
     user,
     watchHistory,
@@ -155,6 +157,12 @@ export function ClipDetailPage() {
       recordProgress(clip.id);
     }
   }, [clip?.id, recordProgress]);
+
+  useEffect(() => {
+    if (authReady && clip?.id) {
+      void recordTitleViewIfNeeded(clip.id, isAdmin);
+    }
+  }, [authReady, clip?.id, isAdmin]);
 
   useEffect(() => {
     if (savedEntry?.stoppedAtSec) {

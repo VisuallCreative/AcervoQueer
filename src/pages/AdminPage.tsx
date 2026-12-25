@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Lock, LogOut, ShieldCheck } from 'lucide-react';
+import { AdminAnalyticsTab } from '../components/admin/AdminAnalyticsTab';
 import { AdminCategoriesTab } from '../components/admin/AdminCategoriesTab';
 import { AdminClipsTab } from '../components/admin/AdminClipsTab';
 import { AdminNotificationsTab } from '../components/admin/AdminNotificationsTab';
@@ -11,7 +12,7 @@ import { AdminSuggestionsTab } from '../components/admin/AdminSuggestionsTab';
 import { useCatalog } from '../context/CatalogContext';
 import { formatAuthErrorMessage } from '../utils/authErrors';
 
-type AdminTab = 'clips' | 'recs' | 'categories' | 'suggestions' | 'reports' | 'notifications' | 'settings';
+type AdminTab = 'analytics' | 'clips' | 'recs' | 'categories' | 'suggestions' | 'reports' | 'notifications' | 'settings';
 
 export function AdminPage() {
   const [searchParams] = useSearchParams();
@@ -27,7 +28,8 @@ export function AdminPage() {
       setActiveTab('clips');
       return;
     }
-    if (requestedTab === 'categorias') setActiveTab('categories');
+    if (requestedTab === 'acessos') setActiveTab('analytics');
+    else if (requestedTab === 'categorias') setActiveTab('categories');
     else if (requestedTab === 'recomendacoes') setActiveTab('recs');
     else if (requestedTab === 'sugestoes') setActiveTab('suggestions');
     else if (requestedTab === 'reportes') setActiveTab('reports');
@@ -144,6 +146,7 @@ export function AdminPage() {
       >
         {(
           [
+            { id: 'analytics', label: 'Acessos' },
             { id: 'clips', label: 'Filmes e séries' },
             { id: 'recs', label: 'Recomendações' },
             { id: 'categories', label: 'Categorias' },
@@ -171,6 +174,7 @@ export function AdminPage() {
       </div>
 
       <div className="mt-8">
+        {activeTab === 'analytics' && <AdminAnalyticsTab />}
         {activeTab === 'clips' && <AdminClipsTab initialEditId={editClipId} />}
         {activeTab === 'recs' && <AdminRecsTab />}
         {activeTab === 'categories' && <AdminCategoriesTab />}

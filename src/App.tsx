@@ -5,6 +5,7 @@
 
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { AnalyticsTracker } from './components/AnalyticsTracker';
 import { ChristmasSnowfall } from './components/ChristmasThemeOverlay';
 import { CookieBanner } from './components/CookieBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -81,6 +82,7 @@ export default function App() {
           <BrowserRouter>
             <ScrollToTop />
             <SeoManager />
+            <AnalyticsTracker />
             <LaunchGate>
               <div className="min-h-screen flex flex-col ambient-backdrop text-[#f4f7fb]">
                 <ChristmasSnowfall />

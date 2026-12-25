@@ -202,6 +202,44 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["clipId", "clipTitle", "productionType", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "SiteAnalyticsSummary": {
+      "title": "SiteAnalyticsSummary",
+      "description": "Contadores agregados globais de acessos, visitantes únicos e visualizações de títulos (sem PII).",
+      "type": "object",
+      "properties": {
+        "totalVisits": { "type": "number" },
+        "uniqueVisitors": { "type": "number" },
+        "totalTitleViews": { "type": "number" },
+        "signedInVisits": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["totalVisits", "uniqueVisitors", "totalTitleViews", "signedInVisits", "updatedAt"]
+    },
+    "SiteAnalyticsDaily": {
+      "title": "SiteAnalyticsDaily",
+      "description": "Métricas diárias agregadas por data de Brasília (YYYY-MM-DD), sem cookies invasivos ou PII.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "visits": { "type": "number" },
+        "uniqueVisitors": { "type": "number" },
+        "titleViews": { "type": "number" },
+        "signedInVisits": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "visits", "uniqueVisitors", "titleViews", "signedInVisits", "updatedAt"]
+    },
+    "TitleViews": {
+      "title": "TitleViews",
+      "description": "Contador anônimo de aberturas por filme ou série para o ranking administrativo.",
+      "type": "object",
+      "properties": {
+        "clipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "views": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clipId", "views", "updatedAt"]
     }
   },
   "firestore": {
@@ -244,6 +282,18 @@
     "/reports/{reportId}": {
       "schema": { "$ref": "#/entities/VideoReport" },
       "description": "Reportes de problemas de vídeo enviados por visitantes; criação pública validada e leitura/gestão restritas a administradores."
+    },
+    "/siteAnalytics/{docId}": {
+      "schema": { "$ref": "#/entities/SiteAnalyticsSummary" },
+      "description": "Resumo global de acessos; escrita pública restrita a incrementos +0/+1 e leitura restrita a administradores."
+    },
+    "/siteAnalyticsDaily/{dateKey}": {
+      "schema": { "$ref": "#/entities/SiteAnalyticsDaily" },
+      "description": "Métricas diárias de acesso; escrita pública restrita a incrementos +0/+1 e leitura restrita a administradores."
+    },
+    "/titleViews/{clipId}": {
+      "schema": { "$ref": "#/entities/TitleViews" },
+      "description": "Contagem de aberturas por título; escrita pública restrita a incrementos +1 e leitura restrita a administradores."
     }
   }
 }
