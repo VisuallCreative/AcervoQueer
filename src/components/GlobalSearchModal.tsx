@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Clock, Plus, Search, Sparkles, X } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
+import { getClipPath } from '../utils/clipSlug';
 import { useLibrary } from '../context/LibraryContext';
 import { hasContentWarning } from '../utils/contentWarning';
 import { searchCatalogFuzzy } from '../utils/fuzzySearch';
@@ -97,7 +98,7 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
             onKeyDown={(e) => {
               if (e.key === 'Enter' && results.exactClips.length === 1) {
                 onClose();
-                navigate(`/trecho/${results.exactClips[0].item.id}`);
+                navigate(getClipPath(results.exactClips[0].item, clips));
               }
             }}
             placeholder="Buscar filme ou série pelo nome (aceita erros de digitação)..."
@@ -215,7 +216,7 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                     {results.exactClips.slice(0, 8).map(({ item: clip }) => (
                       <Link
                         key={clip.id}
-                        to={`/trecho/${clip.id}`}
+                        to={getClipPath(clip, clips)}
                         onClick={() => {
                           if (trimmedQuery) addSearchQuery(trimmedQuery);
                           onClose();
@@ -306,7 +307,7 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                     {results.similarClips.slice(0, hasExact ? 3 : 6).map(({ item: clip }) => (
                       <Link
                         key={`sim-${clip.id}`}
-                        to={`/trecho/${clip.id}`}
+                        to={getClipPath(clip, clips)}
                         onClick={onClose}
                         className="flex items-center gap-3 p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-sky-200/10 hover:border-sky-200/25 transition-all group"
                       >

@@ -18,6 +18,7 @@ import { PosterImage } from '../components/PosterImage';
 import { useCatalog } from '../context/CatalogContext';
 import { useLibrary } from '../context/LibraryContext';
 import { ClipItem } from '../types';
+import { getClipPath } from '../utils/clipSlug';
 
 type LibraryTab = 'favorites' | 'watchLater' | 'watched' | 'rated' | 'lists';
 
@@ -215,7 +216,7 @@ export function LibraryPage() {
                 key={clip.id}
                 className="glass-panel rounded-2xl p-3.5 flex items-center gap-3.5"
               >
-                <Link to={`/trecho/${clip.id}`} className="w-16 h-24 rounded-xl overflow-hidden shrink-0">
+                <Link to={getClipPath(clip, clips)} className="w-16 h-24 rounded-xl overflow-hidden shrink-0">
                   <PosterImage
                     src={clip.posterUrl}
                     alt={clip.title}
@@ -226,7 +227,7 @@ export function LibraryPage() {
                 </Link>
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <Link
-                    to={`/trecho/${clip.id}`}
+                    to={getClipPath(clip, clips)}
                     className="font-serif text-xl text-[#f4f7fb] hover:text-white truncate block"
                   >
                     {clip.title}
@@ -437,7 +438,7 @@ export function LibraryPage() {
                             {idx + 1}
                           </span>
                           <Link
-                            to={`/trecho/${clip.id}`}
+                            to={getClipPath(clip, clips)}
                             className="w-12 h-16 rounded-lg overflow-hidden shrink-0"
                           >
                             <PosterImage
@@ -450,7 +451,7 @@ export function LibraryPage() {
                           </Link>
                           <div className="min-w-0 flex-1">
                             <Link
-                              to={`/trecho/${clip.id}`}
+                              to={getClipPath(clip, clips)}
                               className="text-sm font-medium text-[#f4f7fb] hover:text-white truncate block"
                             >
                               {clip.title}

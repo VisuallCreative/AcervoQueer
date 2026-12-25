@@ -7,6 +7,7 @@ import { HorizontalRow } from '../components/HorizontalRow';
 import { PersonalizedRecommendationsSection } from '../components/PersonalizedRecommendationsSection';
 import { PosterImage } from '../components/PosterImage';
 import { useCatalog } from '../context/CatalogContext';
+import { getClipPath } from '../utils/clipSlug';
 import {
   formatTimestamp,
   getProgressPercent,
@@ -118,7 +119,7 @@ export function HomePage() {
                   className="group glass-card rounded-2xl overflow-hidden flex flex-col relative w-[272px] sm:w-[300px] shrink-0 snap-start"
                 >
                   <Link
-                    to={`/trecho/${clip.id}`}
+                    to={getClipPath(clip, clips)}
                     className="flex items-center gap-3.5 p-3 flex-1 min-w-0"
                   >
                     <div className="w-16 h-20 rounded-xl overflow-hidden shrink-0">

@@ -5,6 +5,7 @@ import { ClipCard } from '../components/ClipCard';
 import { HorizontalRow } from '../components/HorizontalRow';
 import { PosterImage } from '../components/PosterImage';
 import { useCatalog } from '../context/CatalogContext';
+import { getClipPath } from '../utils/clipSlug';
 import { useLibrary } from '../context/LibraryContext';
 import { computePersonalizedRecommendations } from '../utils/personalizedRecommendations';
 import {
@@ -120,7 +121,7 @@ export function HistoryPage() {
                   className="relative glass-card rounded-2xl overflow-hidden flex flex-col"
                 >
                   <Link
-                    to={`/trecho/${clip.id}`}
+                    to={getClipPath(clip, clips)}
                     className="flex items-center gap-3.5 p-3 pr-10 flex-1 min-w-0"
                   >
                     <div className="w-14 h-20 rounded-xl overflow-hidden shrink-0">

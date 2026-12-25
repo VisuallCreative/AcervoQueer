@@ -4,6 +4,7 @@ import {
   NotificationKind,
   NotificationPrefs,
 } from '../types';
+import { getClipPath } from './clipSlug';
 
 export const NOTIFICATION_KIND_LABELS: Record<NotificationKind, string> = {
   new_title: 'Novos títulos',
@@ -57,7 +58,7 @@ export function buildNotificationsFeed(
       message: `${clip.representation || 'Representatividade LGBTQIAPN+'}${clip.year ? ` · ${clip.year}` : ''}`,
       kind: 'new_title',
       clipId: clip.id,
-      href: `/trecho/${clip.id}`,
+      href: getClipPath(clip, clips),
       source: 'catalog',
       createdAtMs: clip.createdAtMs,
     });
@@ -76,7 +77,7 @@ export function buildNotificationsFeed(
         message: clip.curatorNote || clip.description.slice(0, 140),
         kind: 'editorial',
         clipId: clip.id,
-        href: `/trecho/${clip.id}`,
+        href: getClipPath(clip, clips),
         source: 'catalog',
         createdAtMs: clip.updatedAtMs,
       });

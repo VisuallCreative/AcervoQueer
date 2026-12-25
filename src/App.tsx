@@ -103,6 +103,7 @@ export default function App() {
                       <Route path="/privacidade" element={<PrivacyPolicyPage />} />
                       <Route path="/cookies" element={<CookiesPolicyPage />} />
                       <Route path="/admin" element={<AdminPage />} />
+                      <Route path="/:slug" element={<ClipDetailPage />} />
                       <Route path="*" element={<HomePage />} />
                     </Routes>
                   </Suspense>

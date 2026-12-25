@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight, X } from 'lucide-react';
+import { useCatalog } from '../context/CatalogContext';
 import { useLibrary } from '../context/LibraryContext';
 import {
   buildDeviceNotificationPayload,
@@ -24,6 +25,7 @@ const AUTO_HIDE_MS = 10_000;
 
 export function NotificationPopup() {
   const { pathname } = useLocation();
+  const { clips } = useCatalog();
   const { library, visibleNotifications, markNotificationRead } = useLibrary();
 
   const [dismissedIds, setDismissedIds] = useState<string[]>(() => readDismissedPopupIds());
@@ -104,7 +106,7 @@ export function NotificationPopup() {
         readLastDeliveredDeviceNotifId() !== candidate.id
       ) {
         saveLastDeliveredDeviceNotifId(candidate.id);
-        showOsNotification(buildDeviceNotificationPayload(candidate));
+        showOsNotification(buildDeviceNotificationPayload(candidate, clips));
       }
     }, SHOW_DELAY_MS);
 
@@ -114,7 +116,7 @@ export function NotificationPopup() {
         showTimerRef.current = null;
       }
     };
-  }, [candidate, renderedId, suppressed, clearTimers]);
+  }, [candidate, renderedId, suppressed, clearTimers, clips]);
 
   // Auto-hide countdown (paused on hover or focus)
   useEffect(() => {
@@ -149,7 +151,7 @@ export function NotificationPopup() {
 
   if (suppressed || !activeItem) return null;
 
-  const targetHref = getNotificationTargetHref(activeItem);
+  const targetHref = getNotificationTargetHref(activeItem, clips);
   const ctaLabel =
     activeItem.kind === 'release'
       ? 'Ver estreia'

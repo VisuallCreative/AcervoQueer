@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useCatalog } from '../../context/CatalogContext';
+import { getClipPath } from '../../utils/clipSlug';
 import {
   checkDriveLinkPermission,
   ClipInput,
@@ -1231,7 +1232,7 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
 
               <div className="flex items-center gap-2 shrink-0">
                 <a
-                  href={`/trecho/${clip.id}`}
+                  href={getClipPath(clip, clips)}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Abrir ${clip.title}`}

@@ -9,6 +9,8 @@ import {
   getContentWarningDescription,
   hasContentWarning,
 } from '../utils/contentWarning';
+import { useCatalog } from '../context/CatalogContext';
+import { getClipPath } from '../utils/clipSlug';
 import { PosterImage } from './PosterImage';
 import { ShareLinkButton } from './ShareLinkButton';
 
@@ -47,6 +49,8 @@ function computePopoverPosition(rect: DOMRect): AnchorPos {
 }
 
 export function ClipCard({ clip, priority = false }: ClipCardProps) {
+  const { clips } = useCatalog();
+  const clipPath = getClipPath(clip, clips);
   const typeLabel = clip.productionType === 'serie' ? 'Série' : 'Filme';
   const showWarning = hasContentWarning(clip.contentWarning);
   const warningBadge = getContentWarningBadge(clip.contentWarning);
@@ -231,7 +235,7 @@ export function ClipCard({ clip, priority = false }: ClipCardProps) {
 
         <div className="pt-1 flex items-center gap-2">
           <Link
-            to={`/trecho/${clip.id}`}
+            to={clipPath}
             onClick={closePreview}
             className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-[#050811] bg-[#f4f7fb] rounded-xl shadow-[0_10px_24px_-10px_rgba(56,189,248,0.55)] hover:bg-white transition-all whitespace-nowrap"
           >
@@ -240,7 +244,7 @@ export function ClipCard({ clip, priority = false }: ClipCardProps) {
           </Link>
           <ShareLinkButton clipId={clip.id} title={clip.title} variant="icon" />
           <Link
-            to={`/trecho/${clip.id}`}
+            to={clipPath}
             onClick={closePreview}
             aria-label={`Abrir detalhes de ${clip.title}`}
             className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-sky-200/20 bg-white/[0.06] text-[#cbd9ec] hover:text-white hover:bg-white/[0.12] transition-colors shrink-0"

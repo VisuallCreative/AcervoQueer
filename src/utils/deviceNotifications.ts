@@ -105,7 +105,10 @@ export function saveLastDeliveredDeviceNotifId(id: string, storage?: StorageLike
   }
 }
 
-export function buildDeviceNotificationPayload(item: AppNotificationItem): {
+export function buildDeviceNotificationPayload(
+  item: AppNotificationItem,
+  clips?: Parameters<typeof getNotificationTargetHref>[1]
+): {
   title: string;
   body: string;
   tag: string;
@@ -115,7 +118,7 @@ export function buildDeviceNotificationPayload(item: AppNotificationItem): {
     title: item.title.trim() || 'Acervo Queer',
     body: item.message.trim() || 'Novidade disponível no catálogo.',
     tag: `aq-${item.id}`.slice(0, 64),
-    url: getNotificationTargetHref(item),
+    url: getNotificationTargetHref(item, clips),
   };
 }
 

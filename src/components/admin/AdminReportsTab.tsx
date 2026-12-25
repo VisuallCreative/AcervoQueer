@@ -6,7 +6,9 @@ import {
   fetchVideoReports,
   updateVideoReportStatus,
 } from '../../services/catalogService';
+import { useCatalog } from '../../context/CatalogContext';
 import { VideoReportItem, VideoReportStatus } from '../../types';
+import { getClipPath } from '../../utils/clipSlug';
 import { getReportReasonLabel } from '../../utils/videoReports';
 
 type ReportFilter = 'open' | 'resolved' | 'all';
@@ -26,6 +28,7 @@ function formatDate(ms: number): string {
 }
 
 export function AdminReportsTab() {
+  const { clips } = useCatalog();
   const [items, setItems] = useState<VideoReportItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -188,7 +191,7 @@ export function AdminReportsTab() {
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
-                      to={`/trecho/${encodeURIComponent(item.clipId)}`}
+                      to={getClipPath(item.clipId, clips)}
                       className="font-serif text-xl text-[#f4f7fb] hover:text-[#7dd3fc] transition-colors break-words"
                     >
                       {item.clipTitle}

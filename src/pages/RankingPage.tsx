@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Flame, Heart, Star, Trophy } from 'lucide-react';
 import { PosterImage } from '../components/PosterImage';
 import { useCatalog } from '../context/CatalogContext';
+import { getClipPath } from '../utils/clipSlug';
 import { useLibrary } from '../context/LibraryContext';
 import { computeCommunityRanking, RankingTab } from '../utils/communityRanking';
 import { hasContentWarning } from '../utils/contentWarning';
@@ -131,7 +132,7 @@ export function RankingPage() {
             return (
               <li key={clip.id}>
                 <Link
-                  to={`/trecho/${clip.id}`}
+                  to={getClipPath(clip, clips)}
                   className={`group glass-card rounded-2xl p-3.5 sm:p-4 flex items-center gap-4 border transition-all ${
                     podium ? 'border-[#38bdf8]/35' : 'border-white/10'
                   }`}

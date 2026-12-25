@@ -6,7 +6,9 @@ import { HorizontalRow } from '../components/HorizontalRow';
 import { PosterImage } from '../components/PosterImage';
 import { useCatalog } from '../context/CatalogContext';
 import { useLibrary } from '../context/LibraryContext';
+import { getClipPath } from '../utils/clipSlug';
 import { hasContentWarning } from '../utils/contentWarning';
+import { getNotificationTargetHref } from '../utils/notificationPopup';
 
 const CARD_SLOT_CLASS = 'w-[146px] sm:w-[164px] md:w-[174px] lg:w-[180px] shrink-0 snap-start';
 
@@ -55,7 +57,7 @@ export function ReleasesPage() {
       title: n.title,
       message: n.message,
       dateMs: n.createdAtMs,
-      href: n.href || (n.clipId ? `/trecho/${n.clipId}` : '/notificacoes'),
+      href: n.href || n.clipId ? getNotificationTargetHref(n, clips) : '/notificacoes',
       tag: 'Comunicado',
     }));
     const recentlyUpdated = clips
@@ -67,7 +69,7 @@ export function ReleasesPage() {
         title: c.title,
         message: `${c.productionType === 'serie' ? 'Série' : 'Filme'} atualizado no acervo${c.seasonEpisode ? ` · ${c.seasonEpisode}` : ''}.`,
         dateMs: c.updatedAtMs,
-        href: `/trecho/${c.id}`,
+        href: getClipPath(c, clips),
         tag: 'Catálogo',
       }));
     return [...adminUpdates, ...recentlyUpdated]
@@ -105,7 +107,7 @@ export function ReleasesPage() {
             {upcomingClips.map((clip) => (
               <Link
                 key={clip.id}
-                to={`/trecho/${clip.id}`}
+                to={getClipPath(clip, clips)}
                 className="group glass-card rounded-2xl p-4 flex items-center gap-4 border border-[#38bdf8]/25"
               >
                 <div className="w-16 h-24 rounded-xl overflow-hidden shrink-0">

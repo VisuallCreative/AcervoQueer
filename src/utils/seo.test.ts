@@ -71,7 +71,7 @@ describe('seo helpers', () => {
     assert.equal(movie.ogType, 'video.movie');
     assert.equal(movie.ogImage, SAMPLE_CLIP.posterUrl);
     assert.equal(movie.jsonLd?.['@type'], 'Movie');
-    assert.equal(movie.canonicalUrl, `${SITE_ORIGIN}/trecho/clip-close-123`);
+    assert.equal(movie.canonicalUrl, `${SITE_ORIGIN}/close`);
     assert.equal('alternateName' in (movie.jsonLd || {}), false);
 
     const series = buildClipSeoMeta({

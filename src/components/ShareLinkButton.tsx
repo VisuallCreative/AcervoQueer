@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Share2 } from 'lucide-react';
 
+import { useCatalog } from '../context/CatalogContext';
+import { ClipSlugInput, getClipPath } from '../utils/clipSlug';
+
 interface ShareLinkButtonProps {
   clipId: string;
   title: string;
@@ -8,9 +11,10 @@ interface ShareLinkButtonProps {
   className?: string;
 }
 
-export function buildClipShareUrl(clipId: string): string {
-  if (typeof window === 'undefined') return `/trecho/${encodeURIComponent(clipId)}`;
-  return `${window.location.origin}/trecho/${encodeURIComponent(clipId)}`;
+export function buildClipShareUrl(clipId: string, allClips?: ClipSlugInput[]): string {
+  const path = getClipPath(clipId, allClips);
+  if (typeof window === 'undefined') return path;
+  return `${window.location.origin}${path}`;
 }
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -47,6 +51,7 @@ export function ShareLinkButton({
   variant = 'button',
   className = '',
 }: ShareLinkButtonProps) {
+  const { clips } = useCatalog();
   const [status, setStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const timerRef = useRef<number | null>(null);
 
@@ -73,7 +78,7 @@ export function ShareLinkButton({
     e.preventDefault();
     e.stopPropagation();
 
-    const url = buildClipShareUrl(clipId);
+    const url = buildClipShareUrl(clipId, clips);
     const isTouch =
       typeof window !== 'undefined' &&
       window.matchMedia('(hover: none) and (pointer: coarse)').matches;

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useCatalog } from '../context/CatalogContext';
+import { isReservedSlug, resolveClipBySlugOrId } from '../utils/clipSlug';
 import {
   SITE_NAME,
   buildClipSeoMeta,
@@ -33,10 +34,16 @@ export function SeoManager() {
   const { clips } = useCatalog();
 
   useEffect(() => {
-    const clipMatch = pathname.match(/^\/trecho\/([^/]+)/);
-    const clipId = clipMatch ? decodeURIComponent(clipMatch[1]) : null;
-    const clip = clipId ? clips.find((item) => item.id === clipId) : undefined;
-    const meta = clip ? buildClipSeoMeta(clip) : buildRouteSeoMeta(pathname);
+    const cleanPath = (pathname || '/').split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
+    const legacyMatch = cleanPath.match(/^\/trecho\/([^/]+)$/);
+    const rootSlugMatch = cleanPath.match(/^\/([^/]+)$/);
+    const candidateParam = legacyMatch
+      ? legacyMatch[1]
+      : rootSlugMatch && !isReservedSlug(rootSlugMatch[1])
+      ? rootSlugMatch[1]
+      : null;
+    const clip = candidateParam ? resolveClipBySlugOrId(candidateParam, clips) : undefined;
+    const meta = clip ? buildClipSeoMeta(clip, clips) : buildRouteSeoMeta(pathname);
 
     document.title = meta.title;
     upsertMeta('meta[name="description"]', { name: 'description', content: meta.description });

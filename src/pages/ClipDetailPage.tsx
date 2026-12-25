@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, BookmarkCheck, Clock, Film, Folder, Pencil, Play, RotateCcw } from 'lucide-react';
 import { ClipActionBar } from '../components/ClipActionBar';
 import { ClipCard } from '../components/ClipCard';
@@ -10,6 +10,7 @@ import { useCatalog } from '../context/CatalogContext';
 import { getEndingTypeLabel } from '../utils/advancedFilters';
 import { formatAudioSummary } from '../utils/audioOptions';
 import { getRelatedClips, getSimilarRecommendations } from '../utils/catalogFilters';
+import { getClipPath, resolveClipBySlugOrId } from '../utils/clipSlug';
 import {
   getContentWarningDescription,
   getContentWarningTitle,
@@ -26,7 +27,9 @@ import {
 } from '../utils/watchHistory';
 
 export function ClipDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id, slug } = useParams<{ id?: string; slug?: string }>();
+  const { pathname, search, hash } = useLocation();
+  const navigate = useNavigate();
   const {
     clips,
     recommendations,
@@ -38,11 +41,22 @@ export function ClipDetailPage() {
     recordProgress,
   } = useCatalog();
 
-  const clip = useMemo(() => clips.find((c) => c.id === id), [clips, id]);
+  const routeParam = slug ?? id;
+  const clip = useMemo(() => resolveClipBySlugOrId(routeParam, clips), [clips, routeParam]);
   const savedEntry = useMemo(
-    () => watchHistory.find((entry) => entry.clipId === id),
-    [watchHistory, id]
+    () => (clip ? watchHistory.find((entry) => entry.clipId === clip.id) : undefined),
+    [watchHistory, clip]
   );
+
+  // Seamlessly upgrade legacy /trecho/clip-... or unnormalized slugs to the clean canonical /:slug URL
+  useEffect(() => {
+    if (!clip) return;
+    const canonicalPath = getClipPath(clip, clips);
+    const currentCleanPath = pathname.replace(/\/+$/, '') || '/';
+    if (currentCleanPath !== canonicalPath) {
+      navigate(`${canonicalPath}${search}${hash}`, { replace: true });
+    }
+  }, [clip, clips, pathname, search, hash, navigate]);
 
   const [timeInput, setTimeInput] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -133,7 +147,7 @@ export function ClipDetailPage() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-  }, [id]);
+  }, [clip?.id, routeParam]);
 
   useEffect(() => {
     if (clip?.id) {
@@ -147,7 +161,7 @@ export function ClipDetailPage() {
     } else {
       setTimeInput('');
     }
-  }, [savedEntry?.stoppedAtSec, id]);
+  }, [savedEntry?.stoppedAtSec, clip?.id]);
 
   const parsedDurationSec = useMemo(() => {
     if (!clip?.duration) return undefined;

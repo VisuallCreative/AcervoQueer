@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Bell, Check, CheckCheck, X } from 'lucide-react';
+import { useCatalog } from '../context/CatalogContext';
 import { useLibrary } from '../context/LibraryContext';
+import { getNotificationTargetHref } from '../utils/notificationPopup';
 import { NOTIFICATION_KIND_LABELS } from '../utils/notificationsFeed';
 
 interface NotificationsDrawerProps {
@@ -9,6 +11,7 @@ interface NotificationsDrawerProps {
 }
 
 export function NotificationsDrawer({ open, onClose }: NotificationsDrawerProps) {
+  const { clips } = useCatalog();
   const {
     library,
     visibleNotifications,
@@ -69,7 +72,7 @@ export function NotificationsDrawer({ open, onClose }: NotificationsDrawerProps)
         ) : (
           preview.map((item) => {
             const isRead = readSet.has(item.id);
-            const target = item.href || (item.clipId ? `/trecho/${item.clipId}` : '/novidades');
+            const target = getNotificationTargetHref(item, clips);
             return (
               <div
                 key={item.id}

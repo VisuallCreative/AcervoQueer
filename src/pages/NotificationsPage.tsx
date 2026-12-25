@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Bell, Check, CheckCheck, SlidersHorizontal } from 'lucide-react';
 import { DeviceNotificationToggle } from '../components/DeviceNotificationToggle';
+import { useCatalog } from '../context/CatalogContext';
 import { useLibrary } from '../context/LibraryContext';
 import { NotificationKind } from '../types';
+import { getNotificationTargetHref } from '../utils/notificationPopup';
 import { NOTIFICATION_KIND_LABELS } from '../utils/notificationsFeed';
 
 const ALL_KINDS: NotificationKind[] = [
@@ -15,6 +17,7 @@ const ALL_KINDS: NotificationKind[] = [
 ];
 
 export function NotificationsPage() {
+  const { clips } = useCatalog();
   const {
     library,
     notificationsFeed,
@@ -185,7 +188,7 @@ export function NotificationsPage() {
         <div className="space-y-3">
           {filtered.map((item) => {
             const isRead = readSet.has(item.id);
-            const target = item.href || (item.clipId ? `/trecho/${item.clipId}` : '/novidades');
+            const target = getNotificationTargetHref(item, clips);
             return (
               <div
                 key={item.id}

@@ -1,4 +1,5 @@
 import { AppNotificationItem } from '../types';
+import { ClipSlugInput, getClipPath } from './clipSlug';
 
 export const DISMISSED_POPUPS_STORAGE_KEY = 'acervo_queer_dismissed_popups_v1';
 export const MAX_DISMISSED_POPUPS = 200;
@@ -65,13 +66,22 @@ export function shouldSuppressPopupOnRoute(pathname: string): boolean {
   );
 }
 
-export function getNotificationTargetHref(item: AppNotificationItem): string {
+export function getNotificationTargetHref(
+  item: AppNotificationItem,
+  clips?: ClipSlugInput[]
+): string {
   const customHref = item.href?.trim();
-  if (customHref && customHref.startsWith('/') && !customHref.startsWith('//')) {
+  const isLegacyClipHref = Boolean(customHref && /^\/trecho\/[^/?#]+/.test(customHref));
+
+  if (customHref && customHref.startsWith('/') && !customHref.startsWith('//') && !isLegacyClipHref) {
     return customHref;
   }
   if (item.clipId?.trim()) {
-    return `/trecho/${item.clipId.trim()}`;
+    return getClipPath(item.clipId.trim(), clips);
+  }
+  if (isLegacyClipHref && customHref) {
+    const legacyId = customHref.replace(/^\/trecho\//, '').split(/[?#]/)[0];
+    return getClipPath(legacyId, clips);
   }
   return '/novidades';
 }

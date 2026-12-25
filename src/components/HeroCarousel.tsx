@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { getClipPath } from '../utils/clipSlug';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ChevronLeft, ChevronRight, Play } from 'lucide-react';
 import { ClipItem } from '../types';
@@ -150,7 +151,7 @@ export function HeroCarousel({ clips }: HeroCarouselProps) {
               </div>
 
               <Link
-                to={`/trecho/${clip.id}`}
+                to={getClipPath(clip, clips)}
                 tabIndex={active ? 0 : -1}
                 className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-[#050811] bg-[#f4f7fb] rounded-xl shadow-[0_12px_28px_-10px_rgba(56,189,248,0.6)] hover:bg-white hover:-translate-y-0.5 transition-all whitespace-nowrap shrink-0 w-fit"
               >

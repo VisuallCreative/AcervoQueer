@@ -1,4 +1,5 @@
 import { ClipItem } from '../types';
+import { ClipSlugInput, getClipPath } from './clipSlug';
 import { shouldShowSeparateOriginalTitle } from './originalTitles';
 
 export const SITE_ORIGIN = 'https://acervoqueer.site';
@@ -178,7 +179,7 @@ export function buildRouteSeoMeta(pathname: string): SeoMetaPayload {
   };
 }
 
-export function buildClipSeoMeta(clip: ClipItem): SeoMetaPayload {
+export function buildClipSeoMeta(clip: ClipItem, allClips?: ClipSlugInput[]): SeoMetaPayload {
   const typeLabel = clip.productionType === 'serie' ? 'Série' : 'Filme';
   const showOrig = shouldShowSeparateOriginalTitle(clip.title, clip.originalTitle);
   const yearSuffix = clip.year ? ` (${clip.year})` : '';
@@ -190,7 +191,7 @@ export function buildClipSeoMeta(clip: ClipItem): SeoMetaPayload {
     clip.description || `Assista e descubra ${clip.title} na curadoria independente do ${SITE_NAME}.`,
   ];
   const description = truncateSeoDescription(descParts.join(' '));
-  const canonicalUrl = buildCanonicalUrl(`/trecho/${encodeURIComponent(clip.id)}`);
+  const canonicalUrl = buildCanonicalUrl(getClipPath(clip, allClips));
   const ogImage = isPublicHttpsImageUrl(clip.posterUrl) ? clip.posterUrl : DEFAULT_OG_IMAGE;
 
   const jsonLd: Record<string, unknown> = {
