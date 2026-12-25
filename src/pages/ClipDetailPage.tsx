@@ -6,6 +6,7 @@ import { ClipCard } from '../components/ClipCard';
 import { RecommendationCard } from '../components/RecommendationCard';
 import { ShareLinkButton } from '../components/ShareLinkButton';
 import { VideoPlayer, VideoPlayerEpisodeNav } from '../components/VideoPlayer';
+import { WatchAuthPromptModal } from '../components/WatchAuthPromptModal';
 import { useCatalog } from '../context/CatalogContext';
 import { getEndingTypeLabel } from '../utils/advancedFilters';
 import { formatAudioSummary } from '../utils/audioOptions';
@@ -262,6 +263,11 @@ export function ClipDetailPage() {
 
   return (
     <article className="max-w-7xl mx-auto px-3 sm:px-6 pt-8 sm:pt-12 [@media(orientation:landscape)_and_(max-height:560px)]:pt-3">
+      <WatchAuthPromptModal
+        clipId={clip.id}
+        clipTitle={clip.title}
+        productionType={clip.productionType}
+      />
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/catalogo"
