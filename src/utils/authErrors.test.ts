@@ -19,6 +19,8 @@ test('shouldFallbackToRedirect only triggers outside iframes on popup errors', (
     shouldFallbackToRedirect({ code: 'auth/operation-not-supported-in-this-environment' }, false),
     true
   );
+  assert.equal(shouldFallbackToRedirect({ code: 'auth/internal-error' }, false), true);
+  assert.equal(shouldFallbackToRedirect({ code: 'auth/internal-error' }, true), false);
   assert.equal(shouldFallbackToRedirect({ code: 'auth/unauthorized-domain' }, false), false);
   assert.equal(shouldFallbackToRedirect({ code: 'auth/popup-closed-by-user' }, false), false);
 });
@@ -42,6 +44,6 @@ test('formatAuthErrorMessage produces clear Portuguese guidance with domain name
   );
   assert.match(
     formatAuthErrorMessage({ code: 'auth/internal-error' }),
-    /auth\/internal-error/
+    /auth\/internal-error.*Chrome\/Safari/
   );
 });

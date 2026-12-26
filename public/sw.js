@@ -1,6 +1,6 @@
 importScripts("https://cdn.pushalert.co/sw-92322.js");
 
-const STATIC_CACHE = 'acervo-static-v16';
+const STATIC_CACHE = 'acervo-static-v17';
 const POSTER_CACHE = 'acervo-posters-v1';
 const MAX_POSTERS = 120;
 
@@ -10,6 +10,11 @@ const BYPASS_HOST_SUBSTRINGS = [
   'securetoken.googleapis.com',
   'firebaseinstallations.googleapis.com',
   'firebase.googleapis.com',
+  'firebaseapp.com',
+  'web.app',
+  'apis.google.com',
+  'gstatic.com',
+  'googleusercontent.com',
   'drive.google.com',
   'youtube.googleapis.com',
   'accounts.google.com',
@@ -46,8 +51,10 @@ async function trimCache(cacheName, maxEntries) {
 function shouldBypass(url) {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return true;
   if (
+    url.pathname.startsWith('/__/') ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/.well-known/') ||
+    url.pathname === '/sw.js' ||
     url.pathname === '/drive-folders-cache.json' ||
     url.pathname === '/robots.txt' ||
     url.pathname === '/sitemap.xml' ||

@@ -9,7 +9,8 @@ export function shouldFallbackToRedirect(error: unknown, isInIframe: boolean): b
   const code = extractAuthErrorCode(error);
   return (
     code === 'auth/popup-blocked' ||
-    code === 'auth/operation-not-supported-in-this-environment'
+    code === 'auth/operation-not-supported-in-this-environment' ||
+    code === 'auth/internal-error'
   );
 }
 
@@ -35,6 +36,8 @@ export function formatAuthErrorMessage(error: unknown, hostname?: string): strin
       return 'Já existe uma conta cadastrada com este e-mail por outro método de entrada.';
     case 'auth/user-disabled':
       return 'Esta conta Google foi desativada para acesso.';
+    case 'auth/internal-error':
+      return 'Não foi possível concluir o login com o Google (auth/internal-error). Se estiver usando bloqueador de anúncios, Brave ou navegador interno de aplicativo, desative o bloqueio ou abra no Chrome/Safari e tente novamente.';
     default:
       return code
         ? `Não foi possível entrar com o Google (${code}). Tente novamente.`

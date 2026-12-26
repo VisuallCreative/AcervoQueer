@@ -15,7 +15,7 @@ export function WatchAuthPromptModal({
   clipTitle,
   productionType,
 }: WatchAuthPromptModalProps) {
-  const { authReady, user, signInWithGoogle } = useCatalog();
+  const { authReady, authRedirectError, user, signInWithGoogle } = useCatalog();
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -77,9 +77,9 @@ export function WatchAuthPromptModal({
             <strong className="text-[#e2ebf7] font-medium">{clipTitle}</strong>, salvar onde parou e manter suas listas em qualquer aparelho.
           </p>
 
-          {authError && (
+          {(authError || authRedirectError) && (
             <p role="alert" className="mt-4 text-xs text-[#e879a9] leading-relaxed">
-              {authError}
+              {authError || authRedirectError}
             </p>
           )}
 

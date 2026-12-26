@@ -27,7 +27,7 @@ import {
   saveUserWatchProgress,
 } from '../services/catalogService';
 import { CategoryItem, ClipItem, RecommendationItem, SiteSettings } from '../types';
-import { shouldFallbackToRedirect } from '../utils/authErrors';
+import { formatAuthErrorMessage, shouldFallbackToRedirect } from '../utils/authErrors';
 import {
   isCacheFresh,
   loadCatalogCache,
@@ -61,6 +61,7 @@ interface CatalogContextValue {
   loading: boolean;
   error: string | null;
   authReady: boolean;
+  authRedirectError: string | null;
   user: User | null;
   isAdmin: boolean;
   watchHistory: WatchHistoryEntry[];
@@ -103,6 +104,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     () => !(initialCache && initialCache.categories.length > 0)
   );
   const [loading, setLoading] = useState(() => !initialCache || initialCache.clips.length === 0);
+  const [authRedirectError, setAuthRedirectError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [authReady, setAuthReady] = useState(false);
@@ -251,12 +253,17 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     getRedirectResult(auth).catch((err) => {
       console.error('Google redirect sign-in error:', err);
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      setAuthRedirectError(formatAuthErrorMessage(err, host));
     });
   }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
+      if (nextUser) {
+        setAuthRedirectError(null);
+      }
       if (!nextUser) {
         setIsAdmin(false);
         setWatchHistory(loadWatchHistory());
@@ -340,6 +347,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   const signInWithGoogle = useCallback(async () => {
+    setAuthRedirectError(null);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
@@ -376,6 +384,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
         loading,
         error,
         authReady,
+        authRedirectError,
         user,
         isAdmin,
         watchHistory,
