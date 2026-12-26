@@ -4,7 +4,7 @@ import { Bell, Clock, Heart, LogIn, LogOut, Menu, Search, ShieldCheck, Sparkles,
 import { useCatalog } from '../context/CatalogContext';
 import { useLibrary } from '../context/LibraryContext';
 import { formatAuthErrorMessage } from '../utils/authErrors';
-import { ChristmasLightsBar, SantaHatAccent } from './ChristmasThemeOverlay';
+import { NewYearLightsBar, NewYearSparkleAccent } from './NewYearThemeOverlay';
 import { GlobalSearchModal } from './GlobalSearchModal';
 import { NotificationsDrawer } from './NotificationsDrawer';
 
@@ -93,7 +93,7 @@ export function Navbar() {
               className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#f4f7fb] whitespace-nowrap shrink-0 hover:text-white transition-colors inline-flex items-center"
             >
               <span className="relative inline-flex items-center mr-2 shrink-0" aria-hidden="true">
-                <SantaHatAccent className="w-5 h-4 absolute -top-2.5 -left-1.5 -rotate-12 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)] pointer-events-none z-10" />
+                <NewYearSparkleAccent className="w-5 h-5 absolute -top-2 -right-2 drop-shadow-[0_0_6px_rgba(253,224,71,0.65)] pointer-events-none z-10" />
                 <img
                   src="/logo-transparent.png"
                   alt=""
@@ -294,7 +294,7 @@ export function Navbar() {
             <div className="h-[2px] w-full spectrum-rule opacity-85 rounded-full" />
           </div>
           <div className="absolute -bottom-2.5 left-0 right-0 pointer-events-none" aria-hidden="true">
-            <ChristmasLightsBar count={24} />
+            <NewYearLightsBar count={24} />
           </div>
 
           {mobileOpen && (

@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Snowflake, Sparkles } from 'lucide-react';
+import { ArrowUpRight, Sparkles } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
 import { triggerCookieBannerOpen } from '../utils/cookieConsent';
-import { ChristmasLightsBar, useSnowEnabled } from './ChristmasThemeOverlay';
+import { NewYearLightsBar, useNewYearEffectsEnabled } from './NewYearThemeOverlay';
 
 export function Footer() {
   const { settings } = useCatalog();
-  const [snowEnabled, toggleSnow] = useSnowEnabled();
+  const [effectsEnabled, toggleEffects] = useNewYearEffectsEnabled();
   const whatsappUrl = settings.whatsappUrl || 'https://whatsapp.com/channel/0029Vb9e6qsDZ4La0JbPyz3z';
 
   return (
@@ -15,7 +15,7 @@ export function Footer() {
         <div className="px-7 sm:px-8" aria-hidden="true">
           <div className="h-[2px] w-full spectrum-rule opacity-85 rounded-full" />
         </div>
-        <ChristmasLightsBar count={22} />
+        <NewYearLightsBar count={22} />
         <div className="px-6 sm:px-10 lg:px-12 pb-12 sm:pb-14 pt-9 sm:pt-11">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
             <div className="md:col-span-5">
@@ -31,7 +31,7 @@ export function Footer() {
               </p>
               <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#fde68a]">
                 <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                Boas festas e ótimas sessões!
+                Feliz 2027 e ótimas sessões!
               </p>
               <p className="mt-3 text-sm text-[#c5d4e8] leading-relaxed max-w-md">
                 “Um espaço para celebrar histórias, personagens e a diversidade.”
@@ -159,11 +159,11 @@ export function Footer() {
               </button>
               <button
                 type="button"
-                onClick={toggleSnow}
+                onClick={toggleEffects}
                 className="inline-flex items-center gap-1 hover:text-white transition-colors underline decoration-white/20 underline-offset-4"
               >
-                <Snowflake className="w-3.5 h-3.5 text-[#bae6fd]" aria-hidden="true" />
-                {snowEnabled ? 'Pausar neve' : 'Ativar neve'}
+                <Sparkles className="w-3.5 h-3.5 text-[#fde68a]" aria-hidden="true" />
+                {effectsEnabled ? 'Pausar brilhos' : 'Ativar brilhos'}
               </button>
             </div>
           </div>

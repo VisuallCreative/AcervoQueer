@@ -224,47 +224,92 @@
   animation: cutsceneBloom 1800ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-@keyframes christmasSnowfall {
+@keyframes newYearConfettiFall {
   0% {
-    transform: translate3d(0, -16px, 0);
+    transform: translate3d(0, -18px, 0) rotate(var(--ny-rot, 0deg));
   }
   50% {
-    transform: translate3d(var(--snow-drift, 24px), 52vh, 0);
+    transform: translate3d(var(--ny-drift, 28px), 52vh, 0) rotate(calc(var(--ny-rot, 0deg) + 190deg));
   }
   100% {
-    transform: translate3d(calc(var(--snow-drift, 24px) * -0.4), 104vh, 0);
+    transform: translate3d(calc(var(--ny-drift, 28px) * -0.35), 104vh, 0) rotate(calc(var(--ny-rot, 0deg) + 380deg));
   }
 }
 
-@keyframes christmasTwinkle {
+@keyframes newYearSparkleTwinkle {
   0%, 100% {
-    opacity: 0.95;
+    opacity: 0.96;
     transform: scale(1);
   }
   50% {
-    opacity: 0.42;
-    transform: scale(0.82);
+    opacity: 0.36;
+    transform: scale(0.76);
   }
 }
 
-.christmas-flake {
+@keyframes newYearBurst {
+  0%, 62%, 100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.28);
+  }
+  70% {
+    opacity: 0.42;
+    transform: translate(-50%, -50%) scale(0.78);
+  }
+  84% {
+    opacity: 0.24;
+    transform: translate(-50%, -50%) scale(1.1);
+  }
+  96% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.26);
+  }
+}
+
+.newyear-confetti,
+.newyear-sparkle {
   position: absolute;
-  top: -12px;
-  border-radius: 9999px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(224, 242, 254, 0.45) 70%, transparent 100%);
-  box-shadow: 0 0 6px rgba(224, 242, 254, 0.45);
-  animation: christmasSnowfall linear infinite;
+  top: -16px;
+  animation: newYearConfettiFall linear infinite;
   will-change: transform;
 }
 
-.christmas-bulb {
+.newyear-sparkle {
+  filter: drop-shadow(0 0 6px currentColor);
+}
+
+.newyear-bulb {
   position: relative;
   top: 2px;
   width: 5px;
-  height: 7px;
-  border-radius: 9999px 9999px 12px 12px;
-  animation: christmasTwinkle ease-in-out infinite;
+  height: 5px;
+  border-radius: 9999px;
+  animation: newYearSparkleTwinkle ease-in-out infinite;
   will-change: opacity, transform;
+}
+
+.newyear-burst {
+  position: absolute;
+  border-radius: 9999px;
+  transform: translate(-50%, -50%) scale(0.28);
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    var(--burst-color, #fde68a) 0%,
+    var(--burst-glow, rgba(253, 224, 71, 0.45)) 14%,
+    transparent 52%
+  );
+  animation: newYearBurst ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.newyear-burst-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 1.5px dashed var(--burst-color, #fde68a);
+  box-shadow: 0 0 18px var(--burst-glow, rgba(253, 224, 71, 0.45));
+  opacity: 0.72;
 }
 
 @keyframes playerStageReveal {
@@ -304,7 +349,9 @@
   html {
     scroll-behavior: auto;
   }
-  .christmas-flake {
+  .newyear-confetti,
+  .newyear-sparkle,
+  .newyear-burst {
     display: none;
   }
   *, *::before, *::after {
