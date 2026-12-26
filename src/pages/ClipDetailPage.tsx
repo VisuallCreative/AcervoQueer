@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, BookmarkCheck, Clock, Film, Folder, Pencil, Play, RotateCcw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BookmarkCheck, Clock, Film, Folder, Lock, Pencil, Play, RotateCcw } from 'lucide-react';
 import { ClipActionBar } from '../components/ClipActionBar';
 import { ClipCard } from '../components/ClipCard';
 import { RecommendationCard } from '../components/RecommendationCard';
@@ -153,10 +153,10 @@ export function ClipDetailPage() {
   }, [clip?.id, routeParam]);
 
   useEffect(() => {
-    if (clip?.id) {
+    if (authReady && user && clip?.id) {
       recordProgress(clip.id);
     }
-  }, [clip?.id, recordProgress]);
+  }, [authReady, user, clip?.id, recordProgress]);
 
   useEffect(() => {
     if (authReady && clip?.id) {
@@ -358,7 +358,35 @@ export function ClipDetailPage() {
         aria-label="Reprodutor de vídeo"
         className="scroll-mt-24 [@media(orientation:landscape)_and_(max-height:560px)]:scroll-mt-0"
       >
-        {activePlayerClip && <VideoPlayer clip={activePlayerClip} episodeNav={episodeNav} />}
+        {!authReady ? (
+          <div className="aspect-video w-full rounded-3xl glass-panel flex items-center justify-center">
+            <div className="w-7 h-7 rounded-full border-2 border-white/15 border-t-[#60a5fa] animate-spin" />
+          </div>
+        ) : !user ? (
+          <div className="relative aspect-video w-full rounded-3xl overflow-hidden glass-panel border border-white/12 flex items-center justify-center p-6 text-center">
+            {clip.posterUrl && (
+              <img
+                src={clip.posterUrl}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 w-full h-full object-cover opacity-25 blur-md scale-105"
+              />
+            )}
+            <div className="relative z-10 max-w-sm space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center mx-auto">
+                <Lock className="w-5 h-5 text-[#fde68a]" aria-hidden="true" />
+              </div>
+              <p className="font-serif text-xl sm:text-2xl text-[#f4f7fb]">
+                Faça login para assistir
+              </p>
+              <p className="text-xs sm:text-sm text-[#cbd9ec] leading-relaxed">
+                Entre com sua conta gratuita do Google para liberar a reprodução.
+              </p>
+            </div>
+          </div>
+        ) : (
+          activePlayerClip && <VideoPlayer clip={activePlayerClip} episodeNav={episodeNav} />
+        )}
       </section>
 
       {/* Ações pessoais e avaliação da comunidade */}
