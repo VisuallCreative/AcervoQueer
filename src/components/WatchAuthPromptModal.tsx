@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, LogIn } from 'lucide-react';
+import { LogIn, X } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
 import { formatAuthErrorMessage } from '../utils/authErrors';
 
@@ -16,17 +15,34 @@ export function WatchAuthPromptModal({
   productionType,
 }: WatchAuthPromptModalProps) {
   const { authReady, authRedirectError, user, signInWithGoogle } = useCatalog();
+  const [dismissedClipId, setDismissedClipId] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const isOpen = authReady && !user;
+  const isOpen = authReady && !user && dismissedClipId !== clipId;
 
   useEffect(() => {
     setAuthError(null);
     setSigningIn(false);
   }, [clipId]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDismissedClipId(clipId);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, clipId]);
+
   if (!isOpen) return null;
+
+  const handleDismiss = () => {
+    setAuthError(null);
+    setDismissedClipId(clipId);
+  };
 
   const handleSignIn = async () => {
     setSigningIn(true);
@@ -45,17 +61,30 @@ export function WatchAuthPromptModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#020617]/88 backdrop-blur-md"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#020617]/80 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-labelledby="watch-auth-prompt-title"
+      onClick={handleDismiss}
     >
-      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto overflow-x-hidden glass-panel rounded-3xl shadow-[0_32px_80px_-16px_rgba(2,6,23,0.95)]">
+      <div
+        className="w-full max-w-md max-h-[90dvh] overflow-y-auto overflow-x-hidden glass-panel rounded-3xl shadow-[0_32px_80px_-16px_rgba(2,6,23,0.95)]"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="px-7" aria-hidden="true">
           <div className="h-[2px] w-full spectrum-rule opacity-90 rounded-full" />
         </div>
 
-        <div className="p-6 sm:p-8 text-center">
+        <div className="p-6 sm:p-8 text-center relative">
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label="Continuar sem conta"
+            className="absolute top-4 right-4 w-8 h-8 rounded-xl flex items-center justify-center text-[#9db0cb] hover:text-white hover:bg-white/10 transition-colors"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+
           <img
             src="/logo-transparent.png"
             alt=""
@@ -69,12 +98,12 @@ export function WatchAuthPromptModal({
             id="watch-auth-prompt-title"
             className="font-serif text-2xl sm:text-3xl font-medium text-[#f4f7fb] leading-snug"
           >
-            Entre para assistir
+            Antes de dar play
           </h2>
 
           <p className="mt-2.5 text-sm text-[#9db0cb] leading-relaxed">
-            Faça login ou crie sua conta gratuita com o Google para assistir a{' '}
-            <strong className="text-[#e2ebf7] font-medium">{clipTitle}</strong>, salvar onde parou e manter suas listas em qualquer aparelho.
+            Crie sua conta gratuita ou entre com o Google para salvar onde parou em{' '}
+            <strong className="text-[#e2ebf7] font-medium">{clipTitle}</strong>, favoritar e guardar suas listas em qualquer aparelho.
           </p>
 
           {(authError || authRedirectError) && (
@@ -91,20 +120,20 @@ export function WatchAuthPromptModal({
               className="w-full h-12 px-5 inline-flex items-center justify-center gap-2.5 text-sm font-semibold text-[#050811] bg-[#f4f7fb] rounded-xl shadow-[0_12px_28px_-10px_rgba(56,189,248,0.5)] hover:bg-white disabled:opacity-60 transition-all"
             >
               <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-              {signingIn ? 'Abrindo login...' : 'Entrar ou criar conta com Google'}
+              {signingIn ? 'Abrindo login...' : 'Criar conta ou entrar com Google'}
             </button>
 
-            <Link
-              to="/catalogo"
-              className="w-full h-11 px-5 inline-flex items-center justify-center gap-2 text-sm font-medium text-[#cbd9ec] bg-white/[0.05] hover:bg-white/[0.1] hover:text-white border border-white/12 rounded-xl transition-colors"
+            <button
+              type="button"
+              onClick={handleDismiss}
+              className="w-full h-11 px-5 inline-flex items-center justify-center text-sm font-medium text-[#cbd9ec] bg-white/[0.05] hover:bg-white/[0.1] hover:text-white border border-white/12 rounded-xl transition-colors"
             >
-              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-              Voltar ao catálogo
-            </Link>
+              Assistir sem conta
+            </button>
           </div>
 
           <p className="mt-4 text-[11px] text-[#7e92b0] leading-relaxed">
-            É necessário estar logado para assistir a {typeLabel}. A conta é gratuita.
+            Não é obrigatório — você pode ver {typeLabel} agora mesmo de graça.
           </p>
         </div>
       </div>
