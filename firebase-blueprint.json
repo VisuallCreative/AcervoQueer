@@ -245,6 +245,41 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["clipId", "views", "updatedAt"]
+    },
+    "SupportSettings": {
+      "title": "SupportSettings",
+      "description": "Configuração pública da página /apoiar (chave Pix, link externo, meta mensal e instruções).",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "pixKey": { "type": "string", "maxLength": 500 },
+        "pixKeyType": { "type": "string", "enum": ["email", "cpf", "cnpj", "phone", "random", "copia_cola"] },
+        "pixHolderName": { "type": "string", "maxLength": 120 },
+        "pixCity": { "type": "string", "maxLength": 80 },
+        "externalUrl": { "type": "string", "maxLength": 300 },
+        "externalLabel": { "type": "string", "maxLength": 40 },
+        "monthlyGoalBrl": { "type": "number" },
+        "goalLabel": { "type": "string", "maxLength": 120 },
+        "introMessage": { "type": "string", "maxLength": 500 },
+        "instructions": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "pixKey", "pixKeyType", "monthlyGoalBrl", "updatedAt"]
+    },
+    "Donation": {
+      "title": "Donation",
+      "description": "Registro público de apoio/doação confirmado pela curadoria (sem dados pessoais ou comprovantes).",
+      "type": "object",
+      "properties": {
+        "donorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amountBrl": { "type": "number" },
+        "message": { "type": "string", "maxLength": 240 },
+        "donatedAt": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "isAnonymous": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["donorName", "amountBrl", "donatedAt", "isAnonymous", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -299,6 +334,14 @@
     "/titleViews/{clipId}": {
       "schema": { "$ref": "#/entities/TitleViews" },
       "description": "Contagem de aberturas por título; escrita pública restrita a incrementos +1 e leitura restrita a administradores."
+    },
+    "/settings/support": {
+      "schema": { "$ref": "#/entities/SupportSettings" },
+      "description": "Configuração da página /apoiar; leitura pública, escrita restrita a administradores."
+    },
+    "/donations/{donationId}": {
+      "schema": { "$ref": "#/entities/Donation" },
+      "description": "Ranking público de apoiadores; leitura pública, criação/edição/exclusão restrita a administradores."
     }
   }
 }

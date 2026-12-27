@@ -71,6 +71,11 @@ export function Footer() {
                     Baixar app
                   </Link>
                 </li>
+                <li>
+                  <Link to="/apoiar" className="text-[#fde68a] hover:text-white transition-colors font-medium">
+                    Apoiar o Acervo
+                  </Link>
+                </li>
               </ul>
             </div>
 

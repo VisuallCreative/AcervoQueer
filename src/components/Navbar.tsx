@@ -14,6 +14,7 @@ const NAV_LINKS = [
   { to: '/novidades', label: 'Novidades' },
   { to: '/ranking', label: 'Ranking' },
   { to: '/minha-lista', label: 'Minha lista' },
+  { to: '/apoiar', label: 'Apoiar' },
 ];
 
 export function Navbar() {

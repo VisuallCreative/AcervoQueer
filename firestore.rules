@@ -194,6 +194,48 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidSupportSettings(data) {
+      return data.keys().hasAll(['enabled', 'pixKey', 'pixKeyType', 'monthlyGoalBrl', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'enabled', 'pixKey', 'pixKeyType', 'pixHolderName', 'pixCity',
+          'externalUrl', 'externalLabel', 'monthlyGoalBrl', 'goalLabel',
+          'introMessage', 'instructions', 'updatedAt'
+        ]) &&
+        data.enabled is bool &&
+        data.pixKey is string && data.pixKey.size() <= 500 &&
+        data.pixKeyType in ['email', 'cpf', 'cnpj', 'phone', 'random', 'copia_cola'] &&
+        isValidOptionalString(data, 'pixHolderName', 120) &&
+        isValidOptionalString(data, 'pixCity', 80) &&
+        (!('externalUrl' in data) || (
+          data.externalUrl is string && (
+            data.externalUrl.size() == 0 ||
+            (data.externalUrl.size() <= 300 && data.externalUrl.matches('^https?://.*'))
+          )
+        )) &&
+        isValidOptionalString(data, 'externalLabel', 40) &&
+        data.monthlyGoalBrl is number && data.monthlyGoalBrl >= 0 && data.monthlyGoalBrl <= 100000 &&
+        isValidOptionalString(data, 'goalLabel', 120) &&
+        isValidOptionalString(data, 'introMessage', 500) &&
+        isValidOptionalString(data, 'instructions', 400) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDonation(data) {
+      return data.keys().hasAll([
+          'donorName', 'amountBrl', 'donatedAt', 'isAnonymous', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'donorName', 'amountBrl', 'message', 'donatedAt', 'isAnonymous', 'createdAt', 'updatedAt'
+        ]) &&
+        data.donorName is string && data.donorName.size() >= 1 && data.donorName.size() <= 80 &&
+        data.amountBrl is number && data.amountBrl > 0 && data.amountBrl <= 50000 &&
+        isValidOptionalString(data, 'message', 240) &&
+        isValidDateKey(data.donatedAt) &&
+        data.isAnonymous is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidSuggestion(data) {
       return data.keys().hasAll(['title', 'productionType', 'status', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly(['title', 'productionType', 'note', 'contact', 'status', 'createdAt', 'updatedAt']) &&
@@ -382,20 +424,50 @@ service cloud.firestore {
     }
 
     match /settings/{settingId} {
-      allow get: if isValidId(settingId) && settingId == 'site';
-      allow create: if isSignedIn() && isValidId(settingId) && settingId == 'site' &&
-        isValidSiteSettings(incoming()) &&
+      allow get: if isValidId(settingId) && (settingId == 'site' || settingId == 'support');
+      allow create: if isSignedIn() && isValidId(settingId) && (
+          (settingId == 'site' && isValidSiteSettings(incoming())) ||
+          (settingId == 'support' && isValidSupportSettings(incoming()))
+        ) &&
         incoming().updatedAt == request.time &&
         isAdmin();
-      allow update: if isSignedIn() && isValidId(settingId) && settingId == 'site' &&
-        isValidSiteSettings(incoming()) &&
+      allow update: if isSignedIn() && isValidId(settingId) &&
         isAdmin() &&
+        incoming().updatedAt == request.time && (
+          (settingId == 'site' &&
+            isValidSiteSettings(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'heroClipId', 'heroTagline', 'heroDescription',
+              'whatsappUrl', 'instagramUrl', 'xUrl', 'tiktokUrl', 'updatedAt'
+            ])) ||
+          (settingId == 'support' &&
+            isValidSupportSettings(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'enabled', 'pixKey', 'pixKeyType', 'pixHolderName', 'pixCity',
+              'externalUrl', 'externalLabel', 'monthlyGoalBrl', 'goalLabel',
+              'introMessage', 'instructions', 'updatedAt'
+            ]))
+        );
+      allow delete: if false;
+    }
+
+    match /donations/{donationId} {
+      allow list: if true;
+      allow get: if isValidId(donationId);
+      allow create: if isSignedIn() && isValidId(donationId) &&
+        isValidDonation(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isSignedIn() && isValidId(donationId) &&
+        isValidDonation(incoming()) &&
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'heroClipId', 'heroTagline', 'heroDescription',
-          'whatsappUrl', 'instagramUrl', 'xUrl', 'tiktokUrl', 'updatedAt'
+          'donorName', 'amountBrl', 'message', 'donatedAt', 'isAnonymous', 'updatedAt'
         ]);
-      allow delete: if false;
+      allow delete: if isSignedIn() && isValidId(donationId) && isAdmin();
     }
 
     match /users/{uid}/watchHistory/{clipId} {

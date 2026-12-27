@@ -17,6 +17,7 @@ export const RESERVED_ROUTE_SLUGS = new Set([
   'categorias',
   'privacidade',
   'cookies',
+  'apoiar',
   'admin',
   'api',
   'assets',

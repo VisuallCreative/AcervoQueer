@@ -111,6 +111,11 @@ const STATIC_ROUTE_SEO: Record<
     title: 'Política de Cookies — Acervo Queer',
     description: 'Entenda quais cookies e armazenamentos locais essenciais são usados para o funcionamento do Acervo Queer.',
   },
+  '/apoiar': {
+    title: 'Apoiar o Acervo Queer — Contribua e Veja os Top Apoiadores',
+    description:
+      'Ajude a manter o Acervo Queer no ar, com mais estabilidade, curadoria independente e melhorias contínuas. Contribua via Pix e confira o ranking de apoiadores.',
+  },
   '/admin': {
     title: 'Painel Administrativo — Acervo Queer',
     description: 'Área restrita de administração e curadoria do Acervo Queer.',

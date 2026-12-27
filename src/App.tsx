@@ -57,6 +57,9 @@ const NotificationsPage = lazy(() =>
 const InstallAppPage = lazy(() =>
   import('./pages/InstallAppPage').then((m) => ({ default: m.InstallAppPage }))
 );
+const SupportPage = lazy(() =>
+  import('./pages/SupportPage').then((m) => ({ default: m.SupportPage }))
+);
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -104,6 +107,7 @@ export default function App() {
                       <Route path="/categorias" element={<CategoriesPage />} />
                       <Route path="/privacidade" element={<PrivacyPolicyPage />} />
                       <Route path="/cookies" element={<CookiesPolicyPage />} />
+                      <Route path="/apoiar" element={<SupportPage />} />
                       <Route path="/admin" element={<AdminPage />} />
                       <Route path="/:slug" element={<ClipDetailPage />} />
                       <Route path="*" element={<HomePage />} />

@@ -266,3 +266,42 @@ export interface VideoReportItem {
   createdAtMs: number;
   updatedAtMs: number;
 }
+
+export type PixKeyType = 'email' | 'cpf' | 'cnpj' | 'phone' | 'random' | 'copia_cola';
+
+export interface SupportConfig {
+  enabled: boolean;
+  pixKey: string;
+  pixKeyType: PixKeyType;
+  pixHolderName: string;
+  pixCity: string;
+  externalUrl: string;
+  externalLabel: string;
+  monthlyGoalBrl: number;
+  goalLabel: string;
+  introMessage: string;
+  instructions: string;
+  updatedAtMs: number;
+}
+
+export interface DonationEntry {
+  id: string;
+  donorName: string;
+  amountBrl: number;
+  message: string;
+  donatedAt: string; // YYYY-MM-DD
+  isAnonymous: boolean;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface RankedDonor {
+  rank: number;
+  displayName: string;
+  totalBrl: number;
+  donationCount: number;
+  latestMessage: string;
+  latestDonatedAt: string;
+  tier: 'ouro' | 'prata' | 'bronze' | 'apoiador';
+}
+

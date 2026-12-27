@@ -9,10 +9,11 @@ import { AdminRecsTab } from '../components/admin/AdminRecsTab';
 import { AdminReportsTab } from '../components/admin/AdminReportsTab';
 import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
 import { AdminSuggestionsTab } from '../components/admin/AdminSuggestionsTab';
+import { AdminSupportTab } from '../components/admin/AdminSupportTab';
 import { useCatalog } from '../context/CatalogContext';
 import { formatAuthErrorMessage } from '../utils/authErrors';
 
-type AdminTab = 'analytics' | 'clips' | 'recs' | 'categories' | 'suggestions' | 'reports' | 'notifications' | 'settings';
+type AdminTab = 'analytics' | 'clips' | 'recs' | 'categories' | 'suggestions' | 'reports' | 'notifications' | 'support' | 'settings';
 
 export function AdminPage() {
   const [searchParams] = useSearchParams();
@@ -34,6 +35,7 @@ export function AdminPage() {
     else if (requestedTab === 'sugestoes') setActiveTab('suggestions');
     else if (requestedTab === 'reportes') setActiveTab('reports');
     else if (requestedTab === 'notificacoes') setActiveTab('notifications');
+    else if (requestedTab === 'apoios' || requestedTab === 'doacoes') setActiveTab('support');
     else if (requestedTab === 'configuracoes') setActiveTab('settings');
     else if (requestedTab === 'titulos') setActiveTab('clips');
   }, [editClipId, requestedTab]);
@@ -153,6 +155,7 @@ export function AdminPage() {
             { id: 'suggestions', label: 'Sugestões' },
             { id: 'reports', label: 'Reportes' },
             { id: 'notifications', label: 'Notificações' },
+            { id: 'support', label: 'Apoios' },
             { id: 'settings', label: 'Destaques e canais' },
           ] as const
         ).map((tab) => (
@@ -181,6 +184,7 @@ export function AdminPage() {
         {activeTab === 'suggestions' && <AdminSuggestionsTab />}
         {activeTab === 'reports' && <AdminReportsTab />}
         {activeTab === 'notifications' && <AdminNotificationsTab />}
+        {activeTab === 'support' && <AdminSupportTab />}
         {activeTab === 'settings' && <AdminSettingsTab />}
       </div>
     </div>
