@@ -105,6 +105,22 @@ test('parseVideoLink handles multi-account Drive URLs and alternative embeds (OK
   assert.equal(dm.source, 'external');
   assert.equal(dm.embeddable, true);
   assert.equal(dm.embedUrl, 'https://www.dailymotion.com/embed/video/x8abcde');
+
+  const odysee = parseVideoLink('https://odysee.com/@AcervoQueer:a/degage-ep01:b?r=123');
+  assert.equal(odysee.source, 'external');
+  assert.equal(odysee.embeddable, true);
+  assert.equal(odysee.embedUrl, 'https://odysee.com/$/embed/@AcervoQueer:a/degage-ep01:b');
+
+  const odyseeShort = parseVideoLink('https://odysee.com/degage-ep01:b');
+  assert.equal(odyseeShort.embeddable, true);
+  assert.equal(odyseeShort.embedUrl, 'https://odysee.com/$/embed/degage-ep01:b');
+
+  const odyseeEmbed = parseVideoLink('https://odysee.com/$/embed/@AcervoQueer:a/degage-ep01:b?signature=xyz');
+  assert.equal(odyseeEmbed.embeddable, true);
+  assert.equal(odyseeEmbed.embedUrl, 'https://odysee.com/$/embed/@AcervoQueer:a/degage-ep01:b');
+
+  const odyseeChannelOnly = parseVideoLink('https://odysee.com/@AcervoQueer:a');
+  assert.equal(odyseeChannelOnly.embeddable, false);
 });
 
 test('parseVideoLink handles Google Photos share links and direct video streams', () => {

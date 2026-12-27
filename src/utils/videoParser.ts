@@ -171,6 +171,27 @@ export function extractAlternativeEmbedUrl(rawUrl: string): string | null {
     }
   }
 
+  // Odysee (odysee.com/@channel:id/video:id, odysee.com/video:id, odysee.com/$/embed/...)
+  if (host === 'odysee.com') {
+    const cleanPath = path.replace(/\/+$/, '');
+    if (cleanPath.startsWith('/$/embed/')) {
+      const rest = cleanPath.slice('/$/embed/'.length);
+      if (rest && /^[a-zA-Z0-9@._~:%+\-/]+$/.test(rest) && !rest.includes('..')) {
+        return `https://odysee.com/$/embed/${rest}`;
+      }
+    } else if (cleanPath && cleanPath !== '/' && !cleanPath.startsWith('/$/')) {
+      const segments = cleanPath.split('/').filter(Boolean);
+      const isChannelVideo = segments.length >= 2 && segments[0].startsWith('@');
+      const isSingleVideo = segments.length === 1 && !segments[0].startsWith('@') && segments[0].includes(':');
+      if (
+        (isChannelVideo || isSingleVideo) &&
+        segments.every((seg) => /^[a-zA-Z0-9@._~:%+\-]+$/.test(seg) && !seg.includes('..'))
+      ) {
+        return `https://odysee.com/$/embed/${segments.join('/')}`;
+      }
+    }
+  }
+
   return null;
 }
 
