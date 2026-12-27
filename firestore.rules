@@ -63,15 +63,30 @@ service cloud.firestore {
         (listData.size() == 0 || (listData[0] is string && listData[0].size() >= 1 && listData[0].size() <= 80));
     }
 
+    function isValidBackupLinkList(listData) {
+      return listData is list &&
+        listData.size() <= 6 &&
+        (listData.size() == 0 || (
+          listData[0] is map &&
+          listData[0].keys().hasAll(['id', 'url']) &&
+          listData[0].keys().hasOnly(['id', 'label', 'url', 'audio']) &&
+          listData[0].id is string && listData[0].id.size() >= 1 && listData[0].id.size() <= 64 &&
+          listData[0].url is string && listData[0].url.size() >= 1 && listData[0].url.size() <= 600 &&
+          (!('label' in listData[0]) || (listData[0].label is string && listData[0].label.size() <= 40)) &&
+          (!('audio' in listData[0]) || listData[0].audio in ['all', 'subtitled', 'dubbed'])
+        ));
+    }
+
     function isValidEpisodeList(listData) {
       return listData is list &&
         listData.size() <= 100 &&
         (listData.size() == 0 || (
           listData[0] is map &&
           listData[0].keys().hasOnly([
-            'id', 'season', 'episode', 'title', 'videoUrlSubtitled', 'videoUrlDubbed'
+            'id', 'season', 'episode', 'title', 'videoUrlSubtitled', 'videoUrlDubbed', 'backupLinks'
           ]) &&
-          listData[0].id is string && listData[0].id.size() >= 1 && listData[0].id.size() <= 64
+          listData[0].id is string && listData[0].id.size() >= 1 && listData[0].id.size() <= 64 &&
+          (!('backupLinks' in listData[0]) || isValidBackupLinkList(listData[0].backupLinks))
         ));
     }
 
@@ -83,7 +98,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'title', 'originalTitle', 'productionType', 'seasonEpisode', 'videoUrl', 'videoSource',
-          'videoUrlSubtitled', 'videoUrlDubbed', 'episodes',
+          'videoUrlSubtitled', 'videoUrlDubbed', 'backupLinks', 'episodes',
           'driveFileId', 'posterUrl', 'description', 'characters', 'categoryIds',
           'representation', 'year', 'duration', 'curatorNote', 'country',
           'endingType', 'isUpcoming', 'releaseDate', 'embeddable',
@@ -98,6 +113,7 @@ service cloud.firestore {
         data.videoSource in ['gdrive', 'youtube', 'vimeo', 'external'] &&
         isValidOptionalString(data, 'videoUrlSubtitled', 600) &&
         isValidOptionalString(data, 'videoUrlDubbed', 600) &&
+        (!('backupLinks' in data) || isValidBackupLinkList(data.backupLinks)) &&
         (!('episodes' in data) || isValidEpisodeList(data.episodes)) &&
         isValidOptionalString(data, 'driveFileId', 128) &&
         isValidPosterUrl(data) &&
@@ -317,7 +333,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'originalTitle', 'productionType', 'seasonEpisode', 'videoUrl', 'videoSource',
-          'videoUrlSubtitled', 'videoUrlDubbed', 'episodes',
+          'videoUrlSubtitled', 'videoUrlDubbed', 'backupLinks', 'episodes',
           'driveFileId', 'posterUrl', 'description', 'characters', 'categoryIds',
           'representation', 'year', 'duration', 'curatorNote', 'country',
           'endingType', 'isUpcoming', 'releaseDate', 'embeddable',

@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Folder,
   HelpCircle,
+  Layers,
   LayoutGrid,
   List,
   Maximize2,
@@ -22,6 +23,7 @@ import {
 import { checkDriveLinkPermission, fetchDriveFolderItems } from '../services/catalogService';
 import { ClipItem, DriveCheckResult, DriveFolderItemsResult } from '../types';
 import { AudioVariant, getClipAudioOptions } from '../utils/audioOptions';
+import { buildPlaybackOptions } from '../utils/backupLinks';
 import { hasContentWarning } from '../utils/contentWarning';
 import {
   filterDriveVideosByGroup,
@@ -92,7 +94,32 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
     return audioOptions.find((opt) => opt.id === selectedAudio) ?? audioOptions[0];
   }, [audioOptions, selectedAudio]);
 
-  const activeUrl = activeOption?.url || clip.videoUrl;
+  const baseActiveUrl = activeOption?.url || clip.videoUrl;
+  const playbackOptions = useMemo(
+    () => buildPlaybackOptions(baseActiveUrl, clip.backupLinks, activeOption?.id ?? null),
+    [baseActiveUrl, clip.backupLinks, activeOption?.id]
+  );
+  const [selectedOptionId, setSelectedOptionId] = useState<string>(
+    playbackOptions[0]?.id ?? 'primary'
+  );
+
+  useEffect(() => {
+    setSelectedOptionId(playbackOptions[0]?.id ?? 'primary');
+  }, [clip.id, activeOption?.id, playbackOptions]);
+
+  const activePlaybackOption = useMemo(() => {
+    if (playbackOptions.length === 0) return null;
+    return playbackOptions.find((opt) => opt.id === selectedOptionId) ?? playbackOptions[0];
+  }, [playbackOptions, selectedOptionId]);
+
+  const nextPlaybackOption = useMemo(() => {
+    if (playbackOptions.length <= 1 || !activePlaybackOption) return null;
+    const idx = playbackOptions.findIndex((o) => o.id === activePlaybackOption.id);
+    if (idx === -1) return null;
+    return playbackOptions[(idx + 1) % playbackOptions.length];
+  }, [playbackOptions, activePlaybackOption]);
+
+  const activeUrl = activePlaybackOption?.url || baseActiveUrl;
   const parsed = useMemo(() => parseVideoLink(activeUrl), [activeUrl]);
   const iframeConfig = useMemo(() => buildPlayerIframeConfig(parsed.source), [parsed.source]);
 
@@ -505,6 +532,46 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
       </div>
     ) : null;
 
+  const handleSelectOption = (optionId: string) => {
+    if (activePlaybackOption?.id === optionId) return;
+    setIframeLoaded(false);
+    setLoadSlow(false);
+    setDriveStatus(null);
+    setActiveFolderVideoId(null);
+    setShowRawFolder(false);
+    setSelectedOptionId(optionId);
+  };
+
+  const optionSwitcher =
+    playbackOptions.length > 1 ? (
+      <div
+        role="tablist"
+        aria-label="Opções de reprodução"
+        className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#061024]/80 border border-sky-200/15"
+      >
+        {playbackOptions.map((opt) => {
+          const active = activePlaybackOption?.id === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => handleSelectOption(opt.id)}
+              className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
+                active
+                  ? 'bg-[#f5c451] text-[#050811] shadow-[0_6px_18px_-8px_rgba(245,196,81,0.75)]'
+                  : 'text-[#cbd9ec] hover:text-white hover:bg-white/[0.06]'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
+
   const folderGroupSwitcher =
     hasMultipleFolderGroups && activeFolderVideo && !showRawFolder ? (
       <div
@@ -605,6 +672,16 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
             >
               Mostrar player
             </button>
+            {nextPlaybackOption && (
+              <button
+                type="button"
+                onClick={() => handleSelectOption(nextPlaybackOption.id)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#f5c451]/20 border border-[#f5c451]/45 text-[#fde68a] hover:bg-[#f5c451]/30 transition-colors"
+              >
+                <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                Tentar {nextPlaybackOption.label}
+              </button>
+            )}
             {parsed.source === 'gdrive' && (
               <a
                 href={activeFolderVideo ? activeFolderVideo.viewUrl : parsed.normalizedUrl}
@@ -625,7 +702,12 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
   if (!parsed.isValid) {
     return (
       <div className="space-y-3">
-        {audioSwitcher && <div className="flex flex-wrap items-center gap-2">{audioSwitcher}</div>}
+        {(audioSwitcher || optionSwitcher) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {audioSwitcher}
+            {optionSwitcher}
+          </div>
+        )}
         <div className="glass-panel rounded-3xl p-8 sm:p-12 text-center">
           <AlertTriangle className="w-10 h-10 text-[#e879a9] mx-auto mb-4" aria-hidden="true" />
           <h2 className="font-serif text-2xl text-[#f4f7fb]">Link de vídeo inválido</h2>
@@ -794,25 +876,33 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
     ? activeFolderVideo.folderName?.trim() || activeOption?.label || 'Player'
     : activeOption?.label || (parsed.source === 'gdrive' ? 'Player' : parsed.source);
 
-  const hasTopDeckTabs = Boolean(audioSwitcher || folderGroupSwitcher);
+  const hasTopDeckTabs = Boolean(audioSwitcher || optionSwitcher || folderGroupSwitcher);
 
   const playerCore = (
     <div className="space-y-3">
-      {/* Unified top control deck (only when audio/player tabs exist) */}
+      {/* Unified top control deck (only when audio/option/player tabs exist) */}
       {hasTopDeckTabs && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            {audioSwitcher}
-            {folderGroupSwitcher}
-          </div>
-          {counterText && (
-            <div className="flex items-center gap-2 text-xs text-[#9db0cb] tabular-nums px-1">
-              <span className="truncate max-w-[180px] sm:max-w-[260px] text-[#cbd9ec] font-medium">
-                {nowPlayingLabel}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="whitespace-nowrap">{counterText}</span>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              {audioSwitcher}
+              {optionSwitcher}
+              {folderGroupSwitcher}
             </div>
+            {counterText && (
+              <div className="flex items-center gap-2 text-xs text-[#9db0cb] tabular-nums px-1">
+                <span className="truncate max-w-[180px] sm:max-w-[260px] text-[#cbd9ec] font-medium">
+                  {nowPlayingLabel}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="whitespace-nowrap">{counterText}</span>
+              </div>
+            )}
+          </div>
+          {optionSwitcher && (
+            <p className="text-[11px] text-[#9db0cb] px-1">
+              Travou ou bateu limite? Troque para outra opção acima.
+            </p>
           )}
         </div>
       )}
@@ -820,13 +910,25 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
       {driveBlocked && (
         <div
           role="alert"
-          className="rounded-2xl border border-[#e879a9]/35 bg-[#1e121c]/85 backdrop-blur-xl px-5 py-4 flex items-start gap-3 shadow-lg"
+          className="rounded-2xl border border-[#e879a9]/35 bg-[#1e121c]/85 backdrop-blur-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg"
         >
-          <ShieldAlert className="w-5 h-5 text-[#e879a9] shrink-0 mt-0.5" aria-hidden="true" />
-          <div className="text-sm">
-            <p className="font-medium text-[#f4f7fb]">Aviso de reprodução</p>
-            <p className="text-[#cddbed] mt-0.5 leading-relaxed">{driveStatus.message}</p>
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="w-5 h-5 text-[#e879a9] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="text-sm">
+              <p className="font-medium text-[#f4f7fb]">Aviso de reprodução</p>
+              <p className="text-[#cddbed] mt-0.5 leading-relaxed">{driveStatus.message}</p>
+            </div>
           </div>
+          {nextPlaybackOption && (
+            <button
+              type="button"
+              onClick={() => handleSelectOption(nextPlaybackOption.id)}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#f5c451] text-[#050811] hover:bg-[#fde68a] transition-colors whitespace-nowrap shrink-0"
+            >
+              <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+              Ir para {nextPlaybackOption.label}
+            </button>
+          )}
         </div>
       )}
 
@@ -894,9 +996,9 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
 
               <iframe
                 ref={iframeRef}
-                key={`${clip.id}-${activeOption?.id ?? 'default'}-${activeFolderVideo?.id ?? 'direct'}-${reloadKey}`}
+                key={`${clip.id}-${activeOption?.id ?? 'default'}-${activePlaybackOption?.id ?? 'primary'}-${activeFolderVideo?.id ?? 'direct'}-${reloadKey}`}
                 src={effectiveEmbedUrl}
-                title={`Player de vídeo: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}${activeFolderVideo ? ` — ${activeFolderVideo.displayName}` : ''}`}
+                title={`Player de vídeo: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}${activePlaybackOption && playbackOptions.length > 1 ? ` — ${activePlaybackOption.label}` : ''}${activeFolderVideo ? ` — ${activeFolderVideo.displayName}` : ''}`}
                 allow={iframeConfig.allow}
                 {...(iframeConfig.sandbox ? { sandbox: iframeConfig.sandbox } : {})}
                 referrerPolicy={iframeConfig.referrerPolicy}

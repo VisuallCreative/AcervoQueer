@@ -45,6 +45,7 @@ import {
 } from '../../utils/originalTitles';
 import { hasStaleTopLevelSingleLink } from '../../utils/seriesSeasons';
 import { parseVideoLink } from '../../utils/videoParser';
+import { BackupLinksEditor } from './BackupLinksEditor';
 import { PosterUploadField } from './PosterUploadField';
 import { SeriesEpisodesEditor } from './SeriesEpisodesEditor';
 
@@ -56,6 +57,7 @@ const EMPTY_FORM: ClipInput = {
   videoUrl: '',
   videoUrlSubtitled: '',
   videoUrlDubbed: '',
+  backupLinks: [],
   episodes: [],
   posterUrl: '',
   description: '',
@@ -162,6 +164,7 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
       videoUrl: clip.videoUrl,
       videoUrlSubtitled: hasSplitLinks ? clip.videoUrlSubtitled || '' : clip.videoUrl,
       videoUrlDubbed: hasSplitLinks ? clip.videoUrlDubbed || '' : '',
+      backupLinks: Array.isArray(clip.backupLinks) ? clip.backupLinks : [],
       episodes: Array.isArray(clip.episodes) ? clip.episodes : [],
       posterUrl: clip.posterUrl,
       description: clip.description,
@@ -316,6 +319,28 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
         return;
       }
     }
+    const validBackups = (form.backupLinks || []).filter((item) => item.url.trim());
+    for (let i = 0; i < validBackups.length; i += 1) {
+      if (!parseVideoLink(validBackups[i].url).isValid) {
+        setFeedback({
+          type: 'error',
+          text: `Confira o link da Opção ${i + 2}: use uma URL válida começando com https://`,
+        });
+        return;
+      }
+    }
+    for (const ep of validEpisodes) {
+      const epBackups = (ep.backupLinks || []).filter((item) => item.url.trim());
+      for (const b of epBackups) {
+        if (!parseVideoLink(b.url).isValid) {
+          setFeedback({
+            type: 'error',
+            text: `Confira o link alternativo de ${ep.season || 'episódio'} ${ep.episode || ''}.`,
+          });
+          return;
+        }
+      }
+    }
     if (!form.description.trim()) {
       setFeedback({ type: 'error', text: 'Escreva uma sinopse ou descrição para o título.' });
       return;
@@ -338,6 +363,7 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
         videoUrl: primaryUrl,
         videoUrlSubtitled: finalSubUrl,
         videoUrlDubbed: finalDubUrl,
+        backupLinks: validBackups,
         episodes: form.productionType === 'serie' ? validEpisodes : [],
         isDemo: false,
       };
@@ -805,6 +831,12 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
               )}
             </div>
           ))}
+
+          <BackupLinksEditor
+            links={form.backupLinks || []}
+            onChange={(nextLinks) => setForm((prev) => ({ ...prev, backupLinks: nextLinks }))}
+            showAudioSelect={Boolean(subUrl.trim() && dubUrl.trim())}
+          />
 
           {formHasFolders && (
             <div className="rounded-xl border border-sky-300/25 bg-[#0b1b33]/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

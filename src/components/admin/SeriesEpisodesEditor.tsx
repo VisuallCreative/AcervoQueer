@@ -1,7 +1,10 @@
-import { Folder, Plus, Trash2, Video } from 'lucide-react';
+import { useState } from 'react';
+import { Folder, Layers, Plus, Trash2, Video } from 'lucide-react';
 import { SeriesEpisodeItem } from '../../types';
+import { formatBackupCountLabel } from '../../utils/backupLinks';
 import { getCurrentOrDefaultSeasonLabel, getNextSeasonLabel } from '../../utils/seriesSeasons';
 import { parseVideoLink } from '../../utils/videoParser';
+import { BackupLinksEditor } from './BackupLinksEditor';
 
 interface SeriesEpisodesEditorProps {
   episodes: SeriesEpisodeItem[];
@@ -18,6 +21,12 @@ export function SeriesEpisodesEditor({
   onChange,
   hasTopLevelLink = false,
 }: SeriesEpisodesEditorProps) {
+  const [expandedBackupIds, setExpandedBackupIds] = useState<Record<string, boolean>>({});
+
+  const toggleBackupRow = (id: string) => {
+    setExpandedBackupIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   const addEntry = (mode: 'episode' | 'season_folder') => {
     const nextSeason =
       mode === 'season_folder'
@@ -186,6 +195,27 @@ export function SeriesEpisodesEditor({
                       </p>
                     )}
                   </div>
+                </div>
+
+                <div className="pt-1 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleBackupRow(ep.id)}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#7dd3fc] hover:text-white transition-colors"
+                  >
+                    <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    {formatBackupCountLabel((ep.backupLinks || []).length)}
+                    {expandedBackupIds[ep.id] ? ' (ocultar)' : ' (adicionar/editar)'}
+                  </button>
+
+                  {expandedBackupIds[ep.id] && (
+                    <BackupLinksEditor
+                      links={ep.backupLinks || []}
+                      onChange={(nextLinks) => updateEntry(ep.id, { backupLinks: nextLinks })}
+                      showAudioSelect={Boolean(ep.videoUrlSubtitled?.trim() && ep.videoUrlDubbed?.trim())}
+                      compact
+                    />
+                  )}
                 </div>
               </div>
             );

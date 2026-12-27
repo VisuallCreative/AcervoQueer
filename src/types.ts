@@ -7,6 +7,15 @@ export type EndingType = 'none' | 'happy' | 'bittersweet' | 'open' | 'tragic';
 
 export type DurationBucket = 'all' | 'short' | 'medium' | 'long' | 'series';
 
+export type BackupLinkAudio = 'all' | 'subtitled' | 'dubbed';
+
+export interface VideoBackupLink {
+  id: string;
+  label?: string;
+  url: string;
+  audio?: BackupLinkAudio;
+}
+
 export interface SeriesEpisodeItem {
   id: string;
   season: string;
@@ -14,6 +23,7 @@ export interface SeriesEpisodeItem {
   title: string;
   videoUrlSubtitled?: string;
   videoUrlDubbed?: string;
+  backupLinks?: VideoBackupLink[];
 }
 
 export interface ClipItem {
@@ -26,6 +36,7 @@ export interface ClipItem {
   videoSource: VideoSource;
   videoUrlSubtitled?: string;
   videoUrlDubbed?: string;
+  backupLinks?: VideoBackupLink[];
   episodes?: SeriesEpisodeItem[];
   driveFileId: string;
   posterUrl: string;

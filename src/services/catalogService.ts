@@ -39,10 +39,12 @@ import {
   TitleSuggestionItem,
   TitleSuggestionStatus,
   UserLibraryState,
+  VideoBackupLink,
   VideoReportItem,
   VideoReportReason,
   VideoReportStatus,
 } from '../types';
+import { sanitizeBackupLinkEntries } from '../utils/backupLinks';
 import { sanitizeLibraryState } from '../utils/userLibrary';
 import {
   isValidReportReason,
@@ -116,17 +118,22 @@ function mapClipDoc(id: string, data: Record<string, unknown>): ClipItem {
         : 'external',
     videoUrlSubtitled: typeof data.videoUrlSubtitled === 'string' ? data.videoUrlSubtitled : '',
     videoUrlDubbed: typeof data.videoUrlDubbed === 'string' ? data.videoUrlDubbed : '',
+    backupLinks: sanitizeBackupLinkEntries(data.backupLinks),
     episodes: Array.isArray(data.episodes)
       ? data.episodes
           .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
-          .map((item, idx) => ({
-            id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `ep-${idx + 1}`,
-            season: typeof item.season === 'string' ? item.season : '',
-            episode: typeof item.episode === 'string' ? item.episode : '',
-            title: typeof item.title === 'string' ? item.title : '',
-            videoUrlSubtitled: typeof item.videoUrlSubtitled === 'string' ? item.videoUrlSubtitled : '',
-            videoUrlDubbed: typeof item.videoUrlDubbed === 'string' ? item.videoUrlDubbed : '',
-          }))
+          .map((item, idx) => {
+            const epBackups = sanitizeBackupLinkEntries(item.backupLinks);
+            return {
+              id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `ep-${idx + 1}`,
+              season: typeof item.season === 'string' ? item.season : '',
+              episode: typeof item.episode === 'string' ? item.episode : '',
+              title: typeof item.title === 'string' ? item.title : '',
+              videoUrlSubtitled: typeof item.videoUrlSubtitled === 'string' ? item.videoUrlSubtitled : '',
+              videoUrlDubbed: typeof item.videoUrlDubbed === 'string' ? item.videoUrlDubbed : '',
+              ...(epBackups.length > 0 ? { backupLinks: epBackups } : {}),
+            };
+          })
       : [],
     driveFileId: String(data.driveFileId || ''),
     posterUrl: String(data.posterUrl || ''),
@@ -348,6 +355,7 @@ export interface ClipInput {
   videoUrl: string;
   videoUrlSubtitled?: string;
   videoUrlDubbed?: string;
+  backupLinks?: VideoBackupLink[];
   episodes?: SeriesEpisodeItem[];
   posterUrl: string;
   description: string;
@@ -374,17 +382,28 @@ function normalizeOptionalVideoUrl(raw: string | undefined): string {
   return clampString(parsed.isValid ? parsed.normalizedUrl : clean, 600);
 }
 
+function sanitizeBackupLinks(list: VideoBackupLink[] | undefined): VideoBackupLink[] {
+  return sanitizeBackupLinkEntries(list).map((item) => ({
+    ...item,
+    url: normalizeOptionalVideoUrl(item.url),
+  })).filter((item) => Boolean(item.url));
+}
+
 function sanitizeEpisodes(list: SeriesEpisodeItem[] | undefined): SeriesEpisodeItem[] {
   if (!Array.isArray(list)) return [];
   return list
-    .map((item, idx) => ({
-      id: clampString(item.id || `ep-${idx + 1}`, 64).replace(/[^a-zA-Z0-9_-]/g, '') || `ep-${idx + 1}`,
-      season: clampString(item.season, 40),
-      episode: clampString(item.episode, 24),
-      title: clampString(item.title, 120),
-      videoUrlSubtitled: normalizeOptionalVideoUrl(item.videoUrlSubtitled),
-      videoUrlDubbed: normalizeOptionalVideoUrl(item.videoUrlDubbed),
-    }))
+    .map((item, idx) => {
+      const epBackups = sanitizeBackupLinks(item.backupLinks);
+      return {
+        id: clampString(item.id || `ep-${idx + 1}`, 64).replace(/[^a-zA-Z0-9_-]/g, '') || `ep-${idx + 1}`,
+        season: clampString(item.season, 40),
+        episode: clampString(item.episode, 24),
+        title: clampString(item.title, 120),
+        videoUrlSubtitled: normalizeOptionalVideoUrl(item.videoUrlSubtitled),
+        videoUrlDubbed: normalizeOptionalVideoUrl(item.videoUrlDubbed),
+        ...(epBackups.length > 0 ? { backupLinks: epBackups } : {}),
+      };
+    })
     .filter((item) => Boolean(item.videoUrlSubtitled || item.videoUrlDubbed))
     .slice(0, 100);
 }
@@ -407,6 +426,7 @@ function pickPrimaryClipUrl(
 export async function createClip(input: ClipInput, authorId: string): Promise<string> {
   const subUrl = normalizeOptionalVideoUrl(input.videoUrlSubtitled);
   const dubUrl = normalizeOptionalVideoUrl(input.videoUrlDubbed);
+  const backupLinks = sanitizeBackupLinks(input.backupLinks);
   const episodes = sanitizeEpisodes(input.episodes);
   const primaryRaw = pickPrimaryClipUrl(subUrl, dubUrl, episodes, input.videoUrl);
   const parsed = parseVideoLink(primaryRaw);
@@ -420,6 +440,7 @@ export async function createClip(input: ClipInput, authorId: string): Promise<st
     videoSource: parsed.source,
     videoUrlSubtitled: subUrl,
     videoUrlDubbed: dubUrl,
+    ...(backupLinks.length > 0 ? { backupLinks } : {}),
     episodes,
     driveFileId: clampString(parsed.driveFileId || '', 128),
     posterUrl: sanitizePosterUrl(input.posterUrl),
@@ -463,6 +484,9 @@ export async function updateClip(
 ): Promise<void> {
   const subUrl = normalizeOptionalVideoUrl(input.videoUrlSubtitled);
   const dubUrl = normalizeOptionalVideoUrl(input.videoUrlDubbed);
+  const backupLinks = sanitizeBackupLinks(input.backupLinks);
+  const shouldIncludeBackupLinks =
+    backupLinks.length > 0 || Boolean(existingClip?.backupLinks && existingClip.backupLinks.length > 0);
   const episodes = sanitizeEpisodes(input.episodes);
   const primaryRaw = pickPrimaryClipUrl(subUrl, dubUrl, episodes, input.videoUrl);
   const parsed = parseVideoLink(primaryRaw);
@@ -498,6 +522,7 @@ export async function updateClip(
     videoSource: parsed.source,
     videoUrlSubtitled: subUrl,
     videoUrlDubbed: dubUrl,
+    ...(shouldIncludeBackupLinks ? { backupLinks } : {}),
     episodes,
     driveFileId: clampString(parsed.driveFileId || '', 128),
     posterUrl: sanitizePosterUrl(input.posterUrl),
@@ -1129,6 +1154,9 @@ export async function importCatalogFromLegacyDb(
             : parsed.source,
         videoUrlSubtitled: clampString(typeof data.videoUrlSubtitled === 'string' ? data.videoUrlSubtitled : '', 600),
         videoUrlDubbed: clampString(typeof data.videoUrlDubbed === 'string' ? data.videoUrlDubbed : '', 600),
+        ...(sanitizeBackupLinks(data.backupLinks as VideoBackupLink[] | undefined).length > 0
+          ? { backupLinks: sanitizeBackupLinks(data.backupLinks as VideoBackupLink[] | undefined) }
+          : {}),
         episodes,
         driveFileId: clampString(typeof data.driveFileId === 'string' ? data.driveFileId : parsed.driveFileId || '', 128),
         posterUrl: sanitizePosterUrl(typeof data.posterUrl === 'string' ? data.posterUrl : ''),

@@ -11,6 +11,11 @@
         "seasonEpisode": { "type": "string", "maxLength": 40 },
         "videoUrl": { "type": "string", "minLength": 1, "maxLength": 600 },
         "videoSource": { "type": "string", "enum": ["gdrive", "youtube", "vimeo", "external"] },
+        "backupLinks": {
+          "type": "array",
+          "maxItems": 6,
+          "description": "Opções extras de reprodução (links alternativos) para o filme ou episódio."
+        },
         "driveFileId": { "type": "string", "maxLength": 128 },
         "posterUrl": { "type": "string", "maxLength": 600 },
         "description": { "type": "string", "minLength": 1, "maxLength": 1200 },
