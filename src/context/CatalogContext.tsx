@@ -116,51 +116,57 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   const latestSettingsRef = useRef<SiteSettings | null>(initialCache?.settings ?? null);
   const hasFreshClipsRef = useRef(false);
   const hasFreshRecsRef = useRef(false);
+  const inFlightCatalogRef = useRef<Promise<void> | null>(null);
 
-  const fetchAndCacheCatalog = useCallback(async (showSpinnerIfEmpty: boolean) => {
-    if (showSpinnerIfEmpty) {
-      setLoading(true);
+  const fetchAndCacheCatalog = useCallback((showSpinnerIfEmpty: boolean): Promise<void> => {
+    if (inFlightCatalogRef.current) {
+      return inFlightCatalogRef.current;
     }
-    setError(null);
-    const recPromise = fetchRecommendations();
-    const settingsPromise = fetchSiteSettings();
 
-    let nextClips: ClipItem[] | null = null;
-    let nextCategories: CategoryItem[] | null = null;
-
-    try {
-      const [loadedClips, loadedCategories] = await Promise.all([
-        fetchClips(),
-        fetchCategories(),
-      ]);
-      nextClips = loadedClips.filter((c) => !c.isDemo);
-      const hasRealCategories = loadedCategories.length > 0;
-      nextCategories = hasRealCategories ? loadedCategories : DEFAULT_CATEGORIES;
-      hasFreshClipsRef.current = true;
-
-      setClips(nextClips);
-      setCategories(nextCategories);
-      setIsUsingDefaultCategories(!hasRealCategories);
-
-      // Salva metadados leves no localStorage e capas em IndexedDB persistente
-      saveCatalogCache({
-        clips: nextClips,
-        categories: hasRealCategories ? loadedCategories : [],
-        recommendations: latestRecsRef.current,
-        settings: latestSettingsRef.current,
-      });
-      void saveCachedPosters(extractPosterEntries('clip', nextClips), 'clip');
-    } catch (err) {
-      console.error('Failed to refresh catalog:', err);
+    const run = (async () => {
       if (showSpinnerIfEmpty) {
-        setError('Não foi possível carregar o acervo no momento.');
+        setLoading(true);
       }
-    } finally {
-      setLoading(false);
-    }
+      setError(null);
+      const recPromise = fetchRecommendations({ throwOnError: true });
+      const settingsPromise = fetchSiteSettings({ throwOnError: true });
 
-    Promise.all([recPromise, settingsPromise])
-      .then(([loadedRecs, loadedSettings]) => {
+      let nextClips: ClipItem[] | null = null;
+      let nextCategories: CategoryItem[] | null = null;
+
+      try {
+        const [loadedClips, loadedCategories] = await Promise.all([
+          fetchClips({ throwOnError: true }),
+          fetchCategories({ throwOnError: true }),
+        ]);
+        nextClips = loadedClips.filter((c) => !c.isDemo);
+        const hasRealCategories = loadedCategories.length > 0;
+        nextCategories = hasRealCategories ? loadedCategories : DEFAULT_CATEGORIES;
+        hasFreshClipsRef.current = true;
+
+        setClips(nextClips);
+        setCategories(nextCategories);
+        setIsUsingDefaultCategories(!hasRealCategories);
+
+        // Salva metadados leves no localStorage e capas em IndexedDB persistente
+        saveCatalogCache({
+          clips: nextClips,
+          categories: hasRealCategories ? loadedCategories : [],
+          recommendations: latestRecsRef.current,
+          settings: latestSettingsRef.current,
+        });
+        void saveCachedPosters(extractPosterEntries('clip', nextClips), 'clip');
+      } catch (err) {
+        console.error('Failed to refresh catalog:', err);
+        if (showSpinnerIfEmpty) {
+          setError('Não foi possível carregar o acervo no momento.');
+        }
+      } finally {
+        setLoading(false);
+      }
+
+      try {
+        const [loadedRecs, loadedSettings] = await Promise.all([recPromise, settingsPromise]);
         const cleanRecs = loadedRecs.filter((r) => !r.isDemo);
         hasFreshRecsRef.current = true;
         latestRecsRef.current = cleanRecs;
@@ -177,10 +183,18 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
             settings: loadedSettings,
           });
         }
-      })
-      .catch(() => {
-        // Non-blocking secondary catalog metadata
-      });
+      } catch {
+        // Non-blocking secondary catalog metadata: keep cached recommendations/settings intact
+      }
+    })();
+
+    inFlightCatalogRef.current = run;
+    void run.finally(() => {
+      if (inFlightCatalogRef.current === run) {
+        inFlightCatalogRef.current = null;
+      }
+    });
+    return run;
   }, []);
 
   const refreshCatalog = useCallback(async () => {
@@ -195,7 +209,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     const cached = initialCacheRef.current;
 
     if (!cached || cached.clips.length === 0) {
-      fetchAndCacheCatalog(true);
+      void fetchAndCacheCatalog(true);
       return () => {
         cancelled = true;
       };
@@ -242,7 +256,19 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      fetchAndCacheCatalog(false);
+      // Avoid repeated full catalog refetches in one session when IndexedDB is unavailable/cleared.
+      if (cachedFresh) {
+        try {
+          if (window.sessionStorage.getItem('acervo_poster_refetch_v1') === '1') {
+            return;
+          }
+          window.sessionStorage.setItem('acervo_poster_refetch_v1', '1');
+        } catch {
+          return;
+        }
+      }
+
+      void fetchAndCacheCatalog(false);
     })();
 
     return () => {

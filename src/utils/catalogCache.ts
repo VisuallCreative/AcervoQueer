@@ -11,8 +11,10 @@ import { buildPosterCacheKey, PosterCacheKind } from './posterCache';
 export const CATALOG_CACHE_KEY = 'acervo_queer_catalog_cache_v1';
 export const COMMUNITY_CACHE_KEY = 'acervo_queer_community_cache_v1';
 
-/** Considera o cache "fresco" por 15 min para evitar re-downloads pesados do Firestore. */
-export const CACHE_FRESH_TTL_MS = 15 * 60 * 1000;
+/** Considera o cache do catálogo "fresco" por 6 horas para economizar leituras do Firestore. */
+export const CACHE_FRESH_TTL_MS = 6 * 60 * 60 * 1000;
+/** Considera o cache comunitário (engajamentos e avisos) "fresco" por 12 horas. */
+export const COMMUNITY_FRESH_TTL_MS = 12 * 60 * 60 * 1000;
 /** Mantém o cache exibível por até 7 dias enquanto revalida em segundo plano. */
 export const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 

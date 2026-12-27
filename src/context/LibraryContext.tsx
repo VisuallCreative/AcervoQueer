@@ -15,6 +15,7 @@ import {
 } from '../types';
 import { buildCommunityStatsMap } from '../utils/communityRanking';
 import {
+  COMMUNITY_FRESH_TTL_MS,
   isCacheFresh,
   loadCommunityCache,
   saveCommunityCache,
@@ -87,24 +88,28 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const lastSyncedUidRef = useRef<string | null>(null);
 
   const refreshCommunityData = useCallback(async () => {
-    const [loadedEngagements, loadedNotifications] = await Promise.all([
-      fetchClipEngagements(),
-      fetchNotifications(),
-    ]);
-    setEngagements(loadedEngagements);
-    setAdminNotifications(loadedNotifications);
-    saveCommunityCache({
-      engagements: loadedEngagements,
-      adminNotifications: loadedNotifications,
-    });
+    try {
+      const [loadedEngagements, loadedNotifications] = await Promise.all([
+        fetchClipEngagements({ throwOnError: true }),
+        fetchNotifications({ throwOnError: true }),
+      ]);
+      setEngagements(loadedEngagements);
+      setAdminNotifications(loadedNotifications);
+      saveCommunityCache({
+        engagements: loadedEngagements,
+        adminNotifications: loadedNotifications,
+      });
+    } catch {
+      // Keep cached community state intact when quota or network fails
+    }
   }, []);
 
   useEffect(() => {
     const cached = initialCommunityRef.current;
-    if (cached && isCacheFresh(cached.savedAtMs)) {
+    if (cached && isCacheFresh(cached.savedAtMs, Date.now(), COMMUNITY_FRESH_TTL_MS)) {
       return;
     }
-    refreshCommunityData();
+    void refreshCommunityData();
   }, [refreshCommunityData]);
 
   // Sync user library on sign-in

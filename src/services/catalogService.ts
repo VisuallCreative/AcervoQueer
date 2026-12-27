@@ -248,7 +248,7 @@ export function formatFirestoreWriteError(
   return fallback;
 }
 
-export async function fetchClips(): Promise<ClipItem[]> {
+export async function fetchClips(options?: { throwOnError?: boolean }): Promise<ClipItem[]> {
   try {
     const clipSnap = await getDocs(
       query(collection(db, 'clips'), limit(120))
@@ -260,11 +260,12 @@ export async function fetchClips(): Promise<ClipItem[]> {
       .sort((a, b) => b.createdAtMs - a.createdAtMs);
   } catch (err) {
     console.warn('Could not load clips from Firestore:', err);
+    if (options?.throwOnError) throw err;
     return [];
   }
 }
 
-export async function fetchRecommendations(): Promise<RecommendationItem[]> {
+export async function fetchRecommendations(options?: { throwOnError?: boolean }): Promise<RecommendationItem[]> {
   try {
     const recSnap = await getDocs(
       query(collection(db, 'recommendations'), limit(80))
@@ -276,11 +277,12 @@ export async function fetchRecommendations(): Promise<RecommendationItem[]> {
       .sort((a, b) => b.createdAtMs - a.createdAtMs);
   } catch (err) {
     console.warn('Could not load recommendations from Firestore:', err);
+    if (options?.throwOnError) throw err;
     return [];
   }
 }
 
-export async function fetchCategories(): Promise<CategoryItem[]> {
+export async function fetchCategories(options?: { throwOnError?: boolean }): Promise<CategoryItem[]> {
   try {
     const catSnap = await getDocs(
       query(collection(db, 'categories'), limit(40))
@@ -292,11 +294,12 @@ export async function fetchCategories(): Promise<CategoryItem[]> {
       .sort((a, b) => a.order - b.order);
   } catch (err) {
     console.warn('Could not load categories from Firestore:', err);
+    if (options?.throwOnError) throw err;
     return [];
   }
 }
 
-export async function fetchSiteSettings(): Promise<SiteSettings> {
+export async function fetchSiteSettings(options?: { throwOnError?: boolean }): Promise<SiteSettings> {
   let settings: SiteSettings = { ...DEFAULT_SITE_SETTINGS };
   try {
     const settingsSnap = await getDoc(doc(db, 'settings', 'site')).catch((error) => {
@@ -316,6 +319,7 @@ export async function fetchSiteSettings(): Promise<SiteSettings> {
     }
   } catch (err) {
     console.warn('Could not load site settings from Firestore:', err);
+    if (options?.throwOnError) throw err;
   }
   return settings;
 }
@@ -1445,7 +1449,9 @@ export async function saveUserLibrary(uid: string, state: UserLibraryState): Pro
   }
 }
 
-export async function fetchClipEngagements(): Promise<ClipEngagementItem[]> {
+export async function fetchClipEngagements(options?: {
+  throwOnError?: boolean;
+}): Promise<ClipEngagementItem[]> {
   try {
     const snap = await getDocs(query(collection(db, 'clipEngagement'), limit(300)));
     return snap.docs
@@ -1465,7 +1471,8 @@ export async function fetchClipEngagements(): Promise<ClipEngagementItem[]> {
         };
       })
       .filter((item) => Boolean(item.clipId));
-  } catch {
+  } catch (err) {
+    if (options?.throwOnError) throw err;
     return [];
   }
 }
@@ -1525,13 +1532,16 @@ function mapNotificationDoc(id: string, data: Record<string, unknown>): AppNotif
   };
 }
 
-export async function fetchNotifications(): Promise<AppNotificationItem[]> {
+export async function fetchNotifications(options?: {
+  throwOnError?: boolean;
+}): Promise<AppNotificationItem[]> {
   try {
     const snap = await getDocs(query(collection(db, 'notifications'), limit(60)));
     return snap.docs
       .map((d) => mapNotificationDoc(d.id, d.data() as Record<string, unknown>))
       .sort((a, b) => b.createdAtMs - a.createdAtMs);
-  } catch {
+  } catch (err) {
+    if (options?.throwOnError) throw err;
     return [];
   }
 }
