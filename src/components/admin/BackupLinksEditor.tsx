@@ -55,7 +55,7 @@ export function BackupLinksEditor({
           </p>
           {!compact && (
             <p className="text-[11px] text-[#8fa4c2] mt-0.5 leading-relaxed">
-              Adicione cópias ou outros players (Drive, OK.ru, VK, YouTube, etc.). No player eles aparecem como Opção 2, Opção 3... para a pessoa trocar se der limite.
+              Adicione cópias ou outros players (Drive, Google Fotos, OK.ru, VK, YouTube, etc.). No player eles aparecem como Opção 2, Opção 3... para a pessoa trocar se der limite.
             </p>
           )}
         </div>
@@ -132,7 +132,7 @@ export function BackupLinksEditor({
                     maxLength={600}
                     value={item.url}
                     onChange={(e) => handleUpdate(item.id, { url: e.target.value })}
-                    placeholder="https://... (cópia do Drive, OK.ru, VK...)"
+                    placeholder="https://... (Drive, Google Fotos, OK.ru, VK...)"
                     className={`${
                       showAudioSelect ? 'sm:col-span-7' : 'sm:col-span-8'
                     } h-9 px-3 glass-input rounded-lg text-xs font-mono text-[#f0f5fc]`}
@@ -148,6 +148,12 @@ export function BackupLinksEditor({
                       ? parsed.isFolder
                         ? 'Pasta do Google Drive detectada'
                         : 'Cópia do Google Drive detectada'
+                      : parsed.provider === 'google_photos'
+                      ? parsed.isDirectVideo
+                        ? 'Link direto do Google Fotos detectado (reproduz no player; links diretos podem expirar).'
+                        : 'Link do Google Fotos detectado (abre em nova aba, pois o Google bloqueia incorporação).'
+                      : parsed.isDirectVideo
+                      ? 'Vídeo direto detectado (reproduz no player do site).'
                       : parsed.embeddable
                       ? `Player incorporável (${parsed.source}).`
                       : 'Link externo: abrirá em nova aba.'}

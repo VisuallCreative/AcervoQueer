@@ -729,10 +729,10 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
         <div className="space-y-4">
           <div className="space-y-0.5">
             <p className="text-xs font-medium text-[#c5d4e8]">
-              2. Links de vídeo ou pasta do Google Drive (Legendado, Dublado ou os dois)
+              2. Links de vídeo, Google Drive ou Google Fotos (Legendado, Dublado ou os dois)
             </p>
             <p className="text-[11px] text-[#8fa4c2]">
-              Aceita arquivo de vídeo ou pasta inteira da temporada. Para séries, você também pode cadastrar episódios ou temporadas separadas logo abaixo.
+              Aceita vídeo/pasta do Drive, Google Fotos, OK.ru, VK, YouTube, Vimeo ou link direto .mp4. Para séries, você também pode cadastrar episódios ou temporadas separadas logo abaixo.
             </p>
           </div>
 
@@ -745,7 +745,7 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
                 value: subUrl,
                 parsed: parsedSub,
                 check: driveChecks.subtitled,
-                placeholder: 'https://drive.google.com/file/d/... ou /drive/folders/...',
+                placeholder: 'https://drive.google.com/... ou photos.app.goo.gl/...',
               },
               {
                 slot: 'dubbed' as const,
@@ -754,7 +754,7 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
                 value: dubUrl,
                 parsed: parsedDub,
                 check: driveChecks.dubbed,
-                placeholder: 'https://drive.google.com/file/d/... ou /drive/folders/...',
+                placeholder: 'https://drive.google.com/... ou photos.app.goo.gl/...',
               },
             ]
           ).map((field) => (
@@ -810,6 +810,16 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
                       Google Drive · ID:{' '}
                       <span className="font-mono text-[#60a5fa]">{field.parsed.driveFileId}</span>
                     </p>
+                  ) : field.parsed.provider === 'google_photos' && field.parsed.isDirectVideo ? (
+                    <p className="text-[#c5d4e8]">
+                      Link direto do Google Fotos detectado (reproduz no player do site; links diretos podem expirar).
+                    </p>
+                  ) : field.parsed.provider === 'google_photos' ? (
+                    <p className="text-[#9db0cb]">
+                      Google Fotos detectado: o Google bloqueia incorporação, então o player mostrará o botão <strong className="text-[#cbd9ec]">Abrir no Google Fotos</strong> em nova aba.
+                    </p>
+                  ) : field.parsed.isDirectVideo ? (
+                    <p className="text-[#c5d4e8]">Vídeo direto detectado (reproduz no player do site).</p>
                   ) : field.parsed.embeddable ? (
                     <p className="text-[#c5d4e8]">Fonte incorporável ({field.parsed.source}).</p>
                   ) : (

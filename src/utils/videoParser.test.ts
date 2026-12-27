@@ -107,6 +107,40 @@ test('parseVideoLink handles multi-account Drive URLs and alternative embeds (OK
   assert.equal(dm.embedUrl, 'https://www.dailymotion.com/embed/video/x8abcde');
 });
 
+test('parseVideoLink handles Google Photos share links and direct video streams', () => {
+  const share = parseVideoLink('https://photos.app.goo.gl/AbCdEfGh12345');
+  assert.equal(share.isValid, true);
+  assert.equal(share.source, 'external');
+  assert.equal(share.provider, 'google_photos');
+  assert.equal(share.isDirectVideo, false);
+  assert.equal(share.embeddable, false);
+
+  const shareLong = parseVideoLink('https://photos.google.com/share/AF1QipExample?key=abc');
+  assert.equal(shareLong.isValid, true);
+  assert.equal(shareLong.provider, 'google_photos');
+  assert.equal(shareLong.embeddable, false);
+
+  const directGphotos = parseVideoLink('https://lh3.googleusercontent.com/pw/AP1GczExample=m22');
+  assert.equal(directGphotos.isValid, true);
+  assert.equal(directGphotos.source, 'external');
+  assert.equal(directGphotos.provider, 'google_photos');
+  assert.equal(directGphotos.isDirectVideo, true);
+  assert.equal(directGphotos.embeddable, true);
+
+  const directDownloads = parseVideoLink('https://video-downloads.googleusercontent.com/ADGPM2kExample');
+  assert.equal(directDownloads.isValid, true);
+  assert.equal(directDownloads.provider, 'google_photos');
+  assert.equal(directDownloads.isDirectVideo, true);
+  assert.equal(directDownloads.embeddable, true);
+
+  const mp4 = parseVideoLink('https://cdn.example.com/movies/sample.mp4?token=123');
+  assert.equal(mp4.isValid, true);
+  assert.equal(mp4.source, 'external');
+  assert.equal(mp4.provider, 'direct_video');
+  assert.equal(mp4.isDirectVideo, true);
+  assert.equal(mp4.embeddable, true);
+});
+
 test('slugifyCategory normalizes Portuguese accents', () => {
   assert.equal(slugifyCategory('Casais sáficos'), 'casais-saficos');
   assert.equal(slugifyCategory('Filmes LGBTQIAPN+'), 'filmes-lgbtqiapn');

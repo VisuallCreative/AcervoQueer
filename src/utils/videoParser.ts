@@ -1,9 +1,13 @@
 export type VideoSource = 'gdrive' | 'youtube' | 'vimeo' | 'external';
 
+export type VideoProvider = 'google_photos' | 'direct_video';
+
 export interface ParsedVideoLink {
   originalUrl: string;
   normalizedUrl: string;
   source: VideoSource;
+  provider?: VideoProvider;
+  isDirectVideo?: boolean;
   driveFileId: string | null;
   embedUrl: string | null;
   embeddable: boolean;
@@ -170,6 +174,41 @@ export function extractAlternativeEmbedUrl(rawUrl: string): string | null {
   return null;
 }
 
+function classifyGooglePhotosOrDirectVideo(parsed: URL): {
+  provider?: VideoProvider;
+  isDirectVideo?: boolean;
+} {
+  const host = parsed.hostname.toLowerCase();
+  const path = parsed.pathname;
+  const full = parsed.toString();
+
+  if (host === 'photos.app.goo.gl' || host === 'photos.google.com' || host.endsWith('.photos.google.com')) {
+    return { provider: 'google_photos', isDirectVideo: false };
+  }
+
+  if (host === 'video-downloads.googleusercontent.com') {
+    return { provider: 'google_photos', isDirectVideo: true };
+  }
+
+  if (
+    host.endsWith('.googleusercontent.com') &&
+    host !== 'drive-thirdparty.googleusercontent.com' &&
+    /(?:=m(?:18|22|37)|=dv|\/dv(?:$|\?))/i.test(full)
+  ) {
+    return { provider: 'google_photos', isDirectVideo: true };
+  }
+
+  if (host.endsWith('.googleusercontent.com') && host.startsWith('lh')) {
+    return { provider: 'google_photos', isDirectVideo: false };
+  }
+
+  if (/\.(mp4|webm|m4v|mov)(?:$|\?)/i.test(path)) {
+    return { provider: 'direct_video', isDirectVideo: true };
+  }
+
+  return {};
+}
+
 export function parseVideoLink(rawUrl: string): ParsedVideoLink {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
@@ -318,6 +357,39 @@ export function parseVideoLink(rawUrl: string): ParsedVideoLink {
       driveFileId: null,
       embedUrl: altEmbedUrl,
       embeddable: true,
+      isValid: true,
+      errorCode: null,
+      errorMessage: null,
+    };
+  }
+
+  const googlePhotosOrDirect = classifyGooglePhotosOrDirectVideo(parsed);
+  if (googlePhotosOrDirect.isDirectVideo) {
+    return {
+      originalUrl: rawUrl,
+      normalizedUrl: parsed.toString(),
+      source: 'external',
+      provider: googlePhotosOrDirect.provider,
+      isDirectVideo: true,
+      driveFileId: null,
+      embedUrl: parsed.toString(),
+      embeddable: true,
+      isValid: true,
+      errorCode: null,
+      errorMessage: null,
+    };
+  }
+
+  if (googlePhotosOrDirect.provider === 'google_photos') {
+    return {
+      originalUrl: rawUrl,
+      normalizedUrl: parsed.toString(),
+      source: 'external',
+      provider: 'google_photos',
+      isDirectVideo: false,
+      driveFileId: null,
+      embedUrl: null,
+      embeddable: false,
       isValid: true,
       errorCode: null,
       errorMessage: null,

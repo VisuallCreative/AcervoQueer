@@ -61,6 +61,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const hasAutoExpandedRef = useRef(false);
   const [iframeLoaded, setIframeLoaded] = useState(false);
+  const [directVideoError, setDirectVideoError] = useState(false);
   const [loadSlow, setLoadSlow] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -201,6 +202,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
 
   const handleReload = useCallback(() => {
     setIframeLoaded(false);
+    setDirectVideoError(false);
     setLoadSlow(false);
     setReloadKey((k) => k + 1);
   }, []);
@@ -293,6 +295,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
 
   useEffect(() => {
     setIframeLoaded(false);
+    setDirectVideoError(false);
     setLoadSlow(false);
     setStageOpen(false);
     hasAutoExpandedRef.current = false;
@@ -538,6 +541,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
   const handleSelectOption = (optionId: string) => {
     if (activePlaybackOption?.id === optionId) return;
     setIframeLoaded(false);
+    setDirectVideoError(false);
     setLoadSlow(false);
     setDriveStatus(null);
     setActiveFolderVideoId(null);
@@ -742,6 +746,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
       driveStatus.status === 'unsupported_format');
 
   if (!parsed.embeddable || !parsed.embedUrl) {
+    const isGooglePhotosShare = parsed.provider === 'google_photos';
     return (
       <div className="space-y-3">
         {audioSwitcher && <div className="flex flex-wrap items-center gap-2">{audioSwitcher}</div>}
@@ -750,11 +755,12 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
           <div className="aspect-video w-full relative flex flex-col items-center justify-center p-8 text-center">
             <ExternalLink className="w-10 h-10 text-[#60a5fa] mb-4" aria-hidden="true" />
             <h2 className="font-serif text-2xl sm:text-3xl text-[#f4f7fb]">
-              Reprodução externa disponível
+              {isGooglePhotosShare ? 'Vídeo no Google Fotos' : 'Reprodução externa disponível'}
             </h2>
             <p className="mt-2 text-sm text-[#9db0cb] max-w-md leading-relaxed">
-              O serviço onde este filme ou episódio está hospedado não permite incorporação direta.
-              Use o botão abaixo para assistir com segurança em nova aba.
+              {isGooglePhotosShare
+                ? 'O Google Fotos não permite incorporar links de compartilhamento dentro de outros sites. Toque abaixo para abrir o vídeo direto no Google Fotos — ou troque para outra opção acima.'
+                : 'O serviço onde este filme ou episódio está hospedado não permite incorporação direta. Use o botão abaixo para assistir com segurança em nova aba.'}
             </p>
             <a
               href={parsed.normalizedUrl}
@@ -762,13 +768,13 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
               rel="noopener noreferrer"
               className="mt-6 inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-[#050811] bg-[#f4f7fb] rounded-xl shadow-[0_10px_28px_-10px_rgba(56,189,248,0.5)] hover:bg-white transition-all"
             >
-              Assistir
+              {isGooglePhotosShare ? 'Abrir no Google Fotos' : 'Assistir'}
               {activePlaybackOption && playbackOptions.length > 1
                 ? ` (${activePlaybackOption.label})`
                 : activeOption
                 ? ` (${activeOption.label})`
-                : ''}{' '}
-              no link externo
+                : ''}
+              {!isGooglePhotosShare ? ' no link externo' : ''}
               <ExternalLink className="w-4 h-4" aria-hidden="true" />
             </a>
           </div>
@@ -1017,7 +1023,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                   : 'relative aspect-video min-h-[248px] sm:min-h-0 [@media(orientation:landscape)_and_(max-height:560px)]:aspect-auto [@media(orientation:landscape)_and_(max-height:560px)]:h-[calc(100dvh-48px)] [@media(orientation:landscape)_and_(max-height:560px)]:min-h-[220px] [@media(orientation:landscape)_and_(max-height:560px)]:max-h-[calc(100dvh-48px)] w-full bg-black'
               }
             >
-              {!iframeLoaded &&
+              {!iframeLoaded && !directVideoError &&
                 loadingBackdrop(
                   checkingDrive
                     ? 'Preparando vídeo...'
@@ -1026,17 +1032,78 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
                     : 'Carregando player...'
                 )}
 
-              <iframe
-                ref={iframeRef}
-                key={`${clip.id}-${activeOption?.id ?? 'default'}-${activePlaybackOption?.id ?? 'primary'}-${activeFolderVideo?.id ?? 'direct'}-${reloadKey}`}
-                src={effectiveEmbedUrl}
-                title={`Player de vídeo: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}${activePlaybackOption && playbackOptions.length > 1 ? ` — ${activePlaybackOption.label}` : ''}${activeFolderVideo ? ` — ${activeFolderVideo.displayName}` : ''}`}
-                allow={iframeConfig.allow}
-                {...(iframeConfig.sandbox ? { sandbox: iframeConfig.sandbox } : {})}
-                referrerPolicy={iframeConfig.referrerPolicy}
-                onLoad={() => setIframeLoaded(true)}
-                className="w-full h-full border-0"
-              />
+              {parsed.isDirectVideo ? (
+                directVideoError ? (
+                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#060f20] px-6 text-center gap-3">
+                    <AlertTriangle className="w-9 h-9 text-[#e879a9]" aria-hidden="true" />
+                    <p className="text-sm font-medium text-[#f4f7fb]">
+                      Não foi possível reproduzir este link direto
+                    </p>
+                    <p className="text-xs text-[#9db0cb] max-w-md leading-relaxed">
+                      {parsed.provider === 'google_photos'
+                        ? 'Links diretos do Google Fotos podem expirar após algumas horas. Tente outra opção ou abra o link externo.'
+                        : 'O arquivo de vídeo não pôde ser carregado agora. Tente recarregar ou trocar para outra opção.'}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleReload}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-white/10 border border-white/20 text-[#f4f7fb] hover:bg-white/20 transition-colors"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                        Recarregar
+                      </button>
+                      {nextPlaybackOption && (
+                        <button
+                          type="button"
+                          onClick={() => handleSelectOption(nextPlaybackOption.id)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#f5c451] text-[#050811] hover:bg-[#fde68a] transition-colors"
+                        >
+                          <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                          Ir para {nextPlaybackOption.label}
+                        </button>
+                      )}
+                      <a
+                        href={parsed.normalizedUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-white/[0.06] border border-white/15 text-[#cbd9ec] hover:bg-white/[0.14] hover:text-white transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        Abrir link
+                      </a>
+                    </div>
+                  </div>
+                ) : (
+                  <video
+                    key={`${clip.id}-${activeOption?.id ?? 'default'}-${activePlaybackOption?.id ?? 'primary'}-video-${reloadKey}`}
+                    src={effectiveEmbedUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    poster={posterUrl && !warningBlur ? posterUrl : undefined}
+                    onLoadedMetadata={() => setIframeLoaded(true)}
+                    onCanPlay={() => setIframeLoaded(true)}
+                    onError={() => {
+                      setIframeLoaded(true);
+                      setDirectVideoError(true);
+                    }}
+                    className="w-full h-full bg-black object-contain"
+                  />
+                )
+              ) : (
+                <iframe
+                  ref={iframeRef}
+                  key={`${clip.id}-${activeOption?.id ?? 'default'}-${activePlaybackOption?.id ?? 'primary'}-${activeFolderVideo?.id ?? 'direct'}-${reloadKey}`}
+                  src={effectiveEmbedUrl}
+                  title={`Player de vídeo: ${clip.title}${activeOption ? ` (${activeOption.label})` : ''}${activePlaybackOption && playbackOptions.length > 1 ? ` — ${activePlaybackOption.label}` : ''}${activeFolderVideo ? ` — ${activeFolderVideo.displayName}` : ''}`}
+                  allow={iframeConfig.allow}
+                  {...(iframeConfig.sandbox ? { sandbox: iframeConfig.sandbox } : {})}
+                  referrerPolicy={iframeConfig.referrerPolicy}
+                  onLoad={() => setIframeLoaded(true)}
+                  className="w-full h-full border-0"
+                />
+              )}
             </div>
           </div>
 
