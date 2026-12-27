@@ -21,7 +21,6 @@ import {
   formatBrl,
   formatDonationDatePtBr,
   getPixKeyTypeLabel,
-  hasActivePaymentMethod,
   rankTopDonors,
 } from '../utils/support';
 
@@ -75,17 +74,15 @@ function getTierStyles(tier: RankedDonor['tier']) {
 }
 
 export function SupportPage() {
-  const { settings, isAdmin } = useCatalog();
+  const { isAdmin } = useCatalog();
   const [config, setConfig] = useState<SupportConfig>(DEFAULT_SUPPORT_CONFIG);
   const [donations, setDonations] = useState<DonationEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadNotice, setLoadNotice] = useState<string | null>(null);
   const [copiedPix, setCopiedPix] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [copyError, setCopyError] = useState(false);
-
-  const whatsappUrl =
-    settings.whatsappUrl || 'https://whatsapp.com/channel/0029Vb9e6qsDZ4La0JbPyz3z';
 
   const loadData = async (forceRefresh = false) => {
     if (forceRefresh) setRefreshing(true);
@@ -111,7 +108,12 @@ export function SupportPage() {
     [donations, config.monthlyGoalBrl]
   );
   const recentDonations = useMemo(() => donations.slice(0, 6), [donations]);
-  const paymentActive = hasActivePaymentMethod(config);
+  const effectivePixKey = config.pixKey.trim();
+  const effectiveExternalUrl = config.externalUrl.trim() || DEFAULT_SUPPORT_CONFIG.externalUrl;
+  const effectiveExternalLabel =
+    config.externalUrl.trim() && config.externalLabel.trim()
+      ? config.externalLabel.trim()
+      : DEFAULT_SUPPORT_CONFIG.externalLabel;
 
   const handleCopyPix = async () => {
     if (!config.pixKey) return;
@@ -140,6 +142,17 @@ export function SupportPage() {
       } catch {
         setCopyError(true);
       }
+    }
+  };
+
+  const handleCopyExternalLink = async () => {
+    if (!effectiveExternalUrl) return;
+    try {
+      await navigator.clipboard.writeText(effectiveExternalUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2400);
+    } catch {
+      // Ignore silent clipboard errors
     }
   };
 
@@ -258,34 +271,9 @@ export function SupportPage() {
               <div className="py-10 flex items-center justify-center">
                 <div className="w-6 h-6 rounded-full border-2 border-white/15 border-t-[#38bdf8] animate-spin" />
               </div>
-            ) : !paymentActive ? (
-              <div className="space-y-4">
-                <p className="text-sm text-[#c5d4e8] leading-relaxed">
-                  A chave Pix e o link de apoio ainda estão sendo configurados pela curadoria. Enquanto isso, acompanhe o canal oficial para saber quando as contribuições estiverem abertas.
-                </p>
-                <div className="flex flex-wrap gap-3">
-                  <a
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium rounded-xl border border-[#38bdf8]/35 bg-[#38bdf8]/10 text-[#dbeafe] hover:bg-[#38bdf8]/20 transition-colors"
-                  >
-                    Canal no WhatsApp
-                    <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-                  </a>
-                  {isAdmin && (
-                    <Link
-                      to="/admin?aba=apoios"
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold rounded-xl bg-[#f4f7fb] text-[#050811] hover:bg-white transition-colors"
-                    >
-                      Configurar Pix agora
-                    </Link>
-                  )}
-                </div>
-              </div>
             ) : (
               <div className="space-y-5">
-                {config.pixKey.trim() && (
+                {effectivePixKey && (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium uppercase tracking-[0.12em] text-[#fde68a]">
@@ -298,7 +286,7 @@ export function SupportPage() {
 
                     <div className="rounded-2xl border border-white/15 bg-[#050b18]/75 p-4">
                       <p className="font-mono text-xs sm:text-sm text-[#f4f7fb] break-all select-all leading-relaxed">
-                        {config.pixKey}
+                        {effectivePixKey}
                       </p>
                       {config.pixHolderName && (
                         <p className="mt-2.5 pt-2.5 border-t border-white/10 text-xs text-[#9db0cb]">
@@ -338,15 +326,47 @@ export function SupportPage() {
                   </div>
                 )}
 
-                {config.externalUrl && (
-                  <div className={config.pixKey.trim() ? 'pt-4 border-t border-white/10' : ''}>
+                {effectiveExternalUrl && (
+                  <div className={effectivePixKey ? 'pt-4 border-t border-white/10 space-y-3' : 'space-y-4'}>
+                    {!effectivePixKey && (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium uppercase tracking-[0.12em] text-[#fde68a]">
+                            Pix seguro · LivePix
+                          </span>
+                          <span className="text-xs text-[#8fa4c2]">Instantâneo</span>
+                        </div>
+                        <div className="rounded-2xl border border-white/15 bg-[#050b18]/75 p-4 flex items-center justify-between gap-3">
+                          <p className="font-mono text-xs sm:text-sm text-[#f4f7fb] truncate select-all">
+                            {effectiveExternalUrl.replace(/^https?:\/\//i, '')}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={handleCopyExternalLink}
+                            aria-label="Copiar link de apoio"
+                            className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-white/15 bg-white/[0.06] text-[#cbd9ec] hover:text-white hover:bg-white/[0.12] transition-colors shrink-0"
+                          >
+                            {copiedLink ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      </>
+                    )}
                     <a
-                      href={config.externalUrl}
+                      href={effectiveExternalUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full h-12 px-5 inline-flex items-center justify-center gap-2 text-sm font-semibold rounded-xl border border-[#38bdf8]/40 bg-[#38bdf8]/12 text-[#f0f7ff] hover:bg-[#38bdf8]/22 transition-colors"
+                      className={
+                        effectivePixKey
+                          ? 'w-full h-12 px-5 inline-flex items-center justify-center gap-2 text-sm font-semibold rounded-xl border border-[#38bdf8]/40 bg-[#38bdf8]/12 text-[#f0f7ff] hover:bg-[#38bdf8]/22 transition-colors'
+                          : 'w-full h-12 px-5 inline-flex items-center justify-center gap-2 text-sm font-semibold text-[#050811] bg-[#f4f7fb] rounded-xl shadow-[0_12px_28px_-10px_rgba(245,196,81,0.38)] hover:bg-white transition-all'
+                      }
                     >
-                      <span>{config.externalLabel || 'Apoiar online'}</span>
+                      <Heart className="w-4 h-4" aria-hidden="true" />
+                      <span>{effectiveExternalLabel}</span>
                       <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                     </a>
                   </div>

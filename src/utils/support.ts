@@ -10,19 +10,19 @@ export const PIX_KEY_TYPES: { value: PixKeyType; label: string }[] = [
 ];
 
 export const DEFAULT_SUPPORT_CONFIG: SupportConfig = {
-  enabled: false,
+  enabled: true,
   pixKey: '',
   pixKeyType: 'random',
   pixHolderName: '',
   pixCity: '',
-  externalUrl: '',
-  externalLabel: 'Apoiar online',
+  externalUrl: 'https://livepix.gg/acervoquueer',
+  externalLabel: 'Apoiar no LivePix',
   monthlyGoalBrl: 0,
   goalLabel: 'Meta mensal para manter e evoluir o site',
   introMessage:
     'O Acervo Queer é independente e gratuito. Qualquer contribuição ajuda a cobrir domínio, infraestrutura e novas melhorias para toda a comunidade assistir com mais estabilidade.',
   instructions:
-    'Quer aparecer no Top Apoiadores? Envie seu nome ou @arroba (e um recadinho, se quiser) na descrição do Pix ou fale com a curadoria.',
+    'Ao apoiar pelo LivePix, você paga via Pix com mais discrição e pode enviar seu nome ou @arroba e um recadinho para entrar no mural de Top Apoiadores.',
   updatedAtMs: 0,
 };
 

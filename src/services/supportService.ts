@@ -19,7 +19,7 @@ import {
   validateDonationInput,
 } from '../utils/support';
 
-const SUPPORT_CACHE_KEY = 'acervo_support_cache_v1';
+const SUPPORT_CACHE_KEY = 'acervo_support_cache_v2';
 const SUPPORT_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours to protect Spark free quota
 
 export interface SupportSnapshot {
