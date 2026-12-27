@@ -547,28 +547,43 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
       <div
         role="tablist"
         aria-label="Opções de reprodução"
-        className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#061024]/80 border border-sky-200/15"
+        className="w-full rounded-2xl border border-[#f5c451]/40 bg-gradient-to-r from-[#241b08]/85 via-[#0d1930]/92 to-[#071124]/92 px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-[0_12px_32px_-16px_rgba(245,196,81,0.4)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
       >
-        {playbackOptions.map((opt) => {
-          const active = activePlaybackOption?.id === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => handleSelectOption(opt.id)}
-              className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
-                active
-                  ? 'bg-[#f5c451] text-[#050811] shadow-[0_6px_18px_-8px_rgba(245,196,81,0.75)]'
-                  : 'text-[#cbd9ec] hover:text-white hover:bg-white/[0.06]'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              {opt.label}
-            </button>
-          );
-        })}
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#f5c451]/20 border border-[#f5c451]/40 text-[#fde68a] shrink-0">
+            <Layers className="w-4 h-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-semibold text-[#fef3c7] leading-tight">
+              Não abriu ou bateu limite?
+            </p>
+            <p className="text-[11px] text-[#e6d5a3]/85 leading-tight mt-0.5">
+              Troque para outra opção de vídeo ao lado:
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 sm:justify-end shrink-0">
+          {playbackOptions.map((opt) => {
+            const active = activePlaybackOption?.id === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleSelectOption(opt.id)}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-xl border transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fde68a] ${
+                  active
+                    ? 'bg-[#f5c451] border-[#fde68a] text-[#050811] shadow-[0_6px_18px_-6px_rgba(245,196,81,0.8)]'
+                    : 'bg-white/[0.07] border-[#f5c451]/35 text-[#fef3c7] hover:bg-[#f5c451]/20 hover:border-[#fde68a]/65 hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
     ) : null;
 
@@ -882,28 +897,25 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
     <div className="space-y-3">
       {/* Unified top control deck (only when audio/option/player tabs exist) */}
       {hasTopDeckTabs && (
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              {audioSwitcher}
-              {optionSwitcher}
-              {folderGroupSwitcher}
-            </div>
-            {counterText && (
-              <div className="flex items-center gap-2 text-xs text-[#9db0cb] tabular-nums px-1">
-                <span className="truncate max-w-[180px] sm:max-w-[260px] text-[#cbd9ec] font-medium">
-                  {nowPlayingLabel}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="whitespace-nowrap">{counterText}</span>
+        <div className="space-y-2.5">
+          {(audioSwitcher || folderGroupSwitcher || counterText) && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                {audioSwitcher}
+                {folderGroupSwitcher}
               </div>
-            )}
-          </div>
-          {optionSwitcher && (
-            <p className="text-[11px] text-[#9db0cb] px-1">
-              Travou ou bateu limite? Troque para outra opção acima.
-            </p>
+              {counterText && (
+                <div className="flex items-center gap-2 text-xs text-[#9db0cb] tabular-nums px-1">
+                  <span className="truncate max-w-[180px] sm:max-w-[260px] text-[#cbd9ec] font-medium">
+                    {nowPlayingLabel}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="whitespace-nowrap">{counterText}</span>
+                </div>
+              )}
+            </div>
           )}
+          {optionSwitcher}
         </div>
       )}
 
@@ -1090,6 +1102,18 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
 
               {/* Right: Real working controls (guaranteed inside container bounds) */}
               <div className="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0 max-w-full">
+                {nextPlaybackOption && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectOption(nextPlaybackOption.id)}
+                    title={`Trocar para ${nextPlaybackOption.label}`}
+                    aria-label={`Trocar para ${nextPlaybackOption.label}`}
+                    className="inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-semibold bg-[#f5c451]/20 border border-[#f5c451]/45 text-[#fde68a] hover:bg-[#f5c451] hover:text-[#050811] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fde68a]"
+                  >
+                    <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Trocar · {nextPlaybackOption.label}</span>
+                  </button>
+                )}
                 {showEpisodeNavButtons && (
                   <div className="inline-flex items-center gap-1">
                     <button
