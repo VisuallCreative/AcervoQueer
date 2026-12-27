@@ -95,17 +95,20 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
   }, [audioOptions, selectedAudio]);
 
   const baseActiveUrl = activeOption?.url || clip.videoUrl;
+  const effectiveAudioFilter = audioOptions.length > 1 ? activeOption?.id ?? null : null;
   const playbackOptions = useMemo(
-    () => buildPlaybackOptions(baseActiveUrl, clip.backupLinks, activeOption?.id ?? null),
-    [baseActiveUrl, clip.backupLinks, activeOption?.id]
+    () => buildPlaybackOptions(baseActiveUrl, clip.backupLinks, effectiveAudioFilter),
+    [baseActiveUrl, clip.backupLinks, effectiveAudioFilter]
   );
   const [selectedOptionId, setSelectedOptionId] = useState<string>(
     playbackOptions[0]?.id ?? 'primary'
   );
+  const playbackContextKey = `${clip.id}|${activeOption?.id ?? ''}|${baseActiveUrl}`;
+  const defaultOptionId = playbackOptions[0]?.id ?? 'primary';
 
   useEffect(() => {
-    setSelectedOptionId(playbackOptions[0]?.id ?? 'primary');
-  }, [clip.id, activeOption?.id, playbackOptions]);
+    setSelectedOptionId(defaultOptionId);
+  }, [playbackContextKey, defaultOptionId]);
 
   const activePlaybackOption = useMemo(() => {
     if (playbackOptions.length === 0) return null;
@@ -717,12 +720,8 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
   if (!parsed.isValid) {
     return (
       <div className="space-y-3">
-        {(audioSwitcher || optionSwitcher) && (
-          <div className="flex flex-wrap items-center gap-2">
-            {audioSwitcher}
-            {optionSwitcher}
-          </div>
-        )}
+        {audioSwitcher && <div className="flex flex-wrap items-center gap-2">{audioSwitcher}</div>}
+        {optionSwitcher}
         <div className="glass-panel rounded-3xl p-8 sm:p-12 text-center">
           <AlertTriangle className="w-10 h-10 text-[#e879a9] mx-auto mb-4" aria-hidden="true" />
           <h2 className="font-serif text-2xl text-[#f4f7fb]">Link de vídeo inválido</h2>
@@ -746,6 +745,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
     return (
       <div className="space-y-3">
         {audioSwitcher && <div className="flex flex-wrap items-center gap-2">{audioSwitcher}</div>}
+        {optionSwitcher}
         <div className="glass-panel rounded-3xl overflow-hidden">
           <div className="aspect-video w-full relative flex flex-col items-center justify-center p-8 text-center">
             <ExternalLink className="w-10 h-10 text-[#60a5fa] mb-4" aria-hidden="true" />
@@ -762,7 +762,13 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
               rel="noopener noreferrer"
               className="mt-6 inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-[#050811] bg-[#f4f7fb] rounded-xl shadow-[0_10px_28px_-10px_rgba(56,189,248,0.5)] hover:bg-white transition-all"
             >
-              Assistir{activeOption ? ` (${activeOption.label})` : ''} no link externo
+              Assistir
+              {activePlaybackOption && playbackOptions.length > 1
+                ? ` (${activePlaybackOption.label})`
+                : activeOption
+                ? ` (${activeOption.label})`
+                : ''}{' '}
+              no link externo
               <ExternalLink className="w-4 h-4" aria-hidden="true" />
             </a>
           </div>
@@ -775,6 +781,7 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
     return (
       <div className="space-y-3">
         {audioSwitcher && <div className="flex flex-wrap items-center gap-2">{audioSwitcher}</div>}
+        {optionSwitcher}
         <div className="glass-panel rounded-3xl overflow-hidden">
           <div className="relative aspect-video w-full">
             {loadingBackdrop('Buscando episódios...')}
@@ -792,17 +799,30 @@ export function VideoPlayer({ clip, episodeNav = null }: VideoPlayerProps) {
     return (
       <div className="space-y-3">
         {audioSwitcher && <div className="flex flex-wrap items-center gap-2">{audioSwitcher}</div>}
+        {optionSwitcher}
 
         {driveBlocked && (
           <div
             role="alert"
-            className="rounded-2xl border border-[#e879a9]/35 bg-[#1e121c]/80 backdrop-blur-xl px-5 py-4 flex items-start gap-3 shadow-lg"
+            className="rounded-2xl border border-[#e879a9]/35 bg-[#1e121c]/80 backdrop-blur-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg"
           >
-            <ShieldAlert className="w-5 h-5 text-[#e879a9] shrink-0 mt-0.5" aria-hidden="true" />
-            <div className="text-sm">
-              <p className="font-medium text-[#f4f7fb]">Aviso de reprodução</p>
-              <p className="text-[#cddbed] mt-0.5 leading-relaxed">{driveStatus.message}</p>
+            <div className="flex items-start gap-3">
+              <ShieldAlert className="w-5 h-5 text-[#e879a9] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="text-sm">
+                <p className="font-medium text-[#f4f7fb]">Aviso de reprodução</p>
+                <p className="text-[#cddbed] mt-0.5 leading-relaxed">{driveStatus.message}</p>
+              </div>
             </div>
+            {nextPlaybackOption && (
+              <button
+                type="button"
+                onClick={() => handleSelectOption(nextPlaybackOption.id)}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#f5c451] text-[#050811] hover:bg-[#fde68a] transition-colors whitespace-nowrap shrink-0"
+              >
+                <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                Ir para {nextPlaybackOption.label}
+              </button>
+            )}
           </div>
         )}
 

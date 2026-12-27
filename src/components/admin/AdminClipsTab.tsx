@@ -837,6 +837,11 @@ export function AdminClipsTab({ initialEditId }: AdminClipsTabProps = {}) {
             onChange={(nextLinks) => setForm((prev) => ({ ...prev, backupLinks: nextLinks }))}
             showAudioSelect={Boolean(subUrl.trim() && dubUrl.trim())}
           />
+          {form.productionType === 'serie' && (form.episodes || []).length > 0 && (
+            <p className="text-[11px] text-[#8fa4c2] leading-relaxed -mt-1 px-1">
+              Em séries com episódios cadastrados, as opções acima servem como reserva caso o episódio não tenha opções extras próprias abaixo.
+            </p>
+          )}
 
           {formHasFolders && (
             <div className="rounded-xl border border-sky-300/25 bg-[#0b1b33]/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

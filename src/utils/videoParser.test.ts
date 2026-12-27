@@ -76,6 +76,37 @@ test('parseVideoLink handles YouTube, Vimeo, and external links', () => {
   assert.equal(ext.isValid, true);
 });
 
+test('parseVideoLink handles multi-account Drive URLs and alternative embeds (OK.ru, VK, Archive, Dailymotion)', () => {
+  const driveMulti = parseVideoLink('https://drive.google.com/file/u/1/d/1AbCdEfGhIjKlMnOpQrStUvWxYz123456/view?usp=sharing');
+  assert.equal(driveMulti.source, 'gdrive');
+  assert.equal(driveMulti.driveFileId, '1AbCdEfGhIjKlMnOpQrStUvWxYz123456');
+  assert.equal(driveMulti.embedUrl, 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz123456/preview');
+
+  const ok = parseVideoLink('https://ok.ru/video/1234567890');
+  assert.equal(ok.source, 'external');
+  assert.equal(ok.embeddable, true);
+  assert.equal(ok.embedUrl, 'https://ok.ru/videoembed/1234567890');
+
+  const vk = parseVideoLink('https://vk.com/video-12345_67890');
+  assert.equal(vk.source, 'external');
+  assert.equal(vk.embeddable, true);
+  assert.equal(vk.embedUrl, 'https://vk.com/video_ext.php?oid=-12345&id=67890&hd=2');
+
+  const vkExt = parseVideoLink('https://vkvideo.ru/video_ext.php?oid=-12345&id=67890&hash=abcd1234');
+  assert.equal(vkExt.embeddable, true);
+  assert.equal(vkExt.embedUrl, 'https://vk.com/video_ext.php?oid=-12345&id=67890&hd=2&hash=abcd1234');
+
+  const archive = parseVideoLink('https://archive.org/details/sample-movie-2026');
+  assert.equal(archive.source, 'external');
+  assert.equal(archive.embeddable, true);
+  assert.equal(archive.embedUrl, 'https://archive.org/embed/sample-movie-2026');
+
+  const dm = parseVideoLink('https://www.dailymotion.com/video/x8abcde');
+  assert.equal(dm.source, 'external');
+  assert.equal(dm.embeddable, true);
+  assert.equal(dm.embedUrl, 'https://www.dailymotion.com/embed/video/x8abcde');
+});
+
 test('slugifyCategory normalizes Portuguese accents', () => {
   assert.equal(slugifyCategory('Casais sáficos'), 'casais-saficos');
   assert.equal(slugifyCategory('Filmes LGBTQIAPN+'), 'filmes-lgbtqiapn');

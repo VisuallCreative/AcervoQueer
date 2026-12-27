@@ -111,7 +111,10 @@ export function ClipDetailPage() {
       videoUrl: epPrimary,
       videoUrlSubtitled: activeEpisode.videoUrlSubtitled || '',
       videoUrlDubbed: activeEpisode.videoUrlDubbed || '',
-      backupLinks: activeEpisode.backupLinks || [],
+      backupLinks:
+        activeEpisode.backupLinks && activeEpisode.backupLinks.length > 0
+          ? activeEpisode.backupLinks
+          : clip.backupLinks || [],
     };
   }, [clip, activeEpisode]);
 

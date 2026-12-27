@@ -38,7 +38,11 @@ export function extractGoogleDriveFileId(rawUrl: string): {
   }
 
   const host = parsed.hostname.toLowerCase();
-  if (!host.endsWith('drive.google.com') && !host.endsWith('docs.google.com')) {
+  if (
+    !host.endsWith('drive.google.com') &&
+    !host.endsWith('docs.google.com') &&
+    !host.endsWith('drive.usercontent.google.com')
+  ) {
     return { id: null, isFolder: false };
   }
 
@@ -50,7 +54,7 @@ export function extractGoogleDriveFileId(rawUrl: string): {
     return { id: null, isFolder: true };
   }
 
-  const filePathMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  const filePathMatch = parsed.pathname.match(/\/file\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/);
   if (filePathMatch && GDRIVE_ID_REGEX.test(filePathMatch[1])) {
     return { id: filePathMatch[1], isFolder: false };
   }
@@ -98,6 +102,71 @@ export function extractVimeoVideoId(rawUrl: string): string | null {
   } catch {
     return null;
   }
+  return null;
+}
+
+export function extractAlternativeEmbedUrl(rawUrl: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^(www|m)\./, '');
+  const path = parsed.pathname;
+
+  // OK.ru (ok.ru/video/<id>, ok.ru/videoembed/<id>, odnoklassniki.ru/video/<id>)
+  if (host === 'ok.ru' || host === 'odnoklassniki.ru') {
+    const okMatch = path.match(/^\/(?:video|videoembed)\/(\d{5,20})/);
+    if (okMatch) {
+      return `https://ok.ru/videoembed/${okMatch[1]}`;
+    }
+  }
+
+  // VK Video (vk.com/video-123_456, vkvideo.ru/video-123_456, video_ext.php)
+  if (host === 'vk.com' || host === 'vkvideo.ru' || host === 'vk.ru') {
+    if (path.endsWith('/video_ext.php')) {
+      const oid = parsed.searchParams.get('oid');
+      const id = parsed.searchParams.get('id');
+      if (oid && id && /^-?\d{1,20}$/.test(oid) && /^\d{1,20}$/.test(id)) {
+        const params = new URLSearchParams({ oid, id, hd: '2' });
+        const hash = parsed.searchParams.get('hash');
+        if (hash && /^[a-zA-Z0-9_-]{4,64}$/.test(hash)) {
+          params.set('hash', hash);
+        }
+        return `https://vk.com/video_ext.php?${params.toString()}`;
+      }
+    }
+    const vkMatch = path.match(/video(-?\d{1,20})_(\d{1,20})/);
+    if (vkMatch) {
+      const params = new URLSearchParams({ oid: vkMatch[1], id: vkMatch[2], hd: '2' });
+      return `https://vk.com/video_ext.php?${params.toString()}`;
+    }
+  }
+
+  // Internet Archive (archive.org/details/<id>, archive.org/embed/<id>)
+  if (host === 'archive.org') {
+    const archiveMatch = path.match(/^\/(?:details|embed)\/([a-zA-Z0-9._-]{2,120})/);
+    if (archiveMatch) {
+      return `https://archive.org/embed/${encodeURIComponent(archiveMatch[1])}`;
+    }
+  }
+
+  // Dailymotion (dailymotion.com/video/<id>, dai.ly/<id>)
+  if (host === 'dailymotion.com') {
+    const dmMatch = path.match(/^\/(?:embed\/)?video\/([a-zA-Z0-9]{4,20})/);
+    if (dmMatch) {
+      return `https://www.dailymotion.com/embed/video/${dmMatch[1]}`;
+    }
+  }
+  if (host === 'dai.ly') {
+    const shortId = path.slice(1).split('/')[0];
+    if (/^[a-zA-Z0-9]{4,20}$/.test(shortId)) {
+      return `https://www.dailymotion.com/embed/video/${shortId}`;
+    }
+  }
+
   return null;
 }
 
@@ -150,7 +219,11 @@ export function parseVideoLink(rawUrl: string): ParsedVideoLink {
 
   const host = parsed.hostname.toLowerCase();
 
-  if (host.endsWith('drive.google.com') || host.endsWith('docs.google.com')) {
+  if (
+    host.endsWith('drive.google.com') ||
+    host.endsWith('docs.google.com') ||
+    host.endsWith('drive.usercontent.google.com')
+  ) {
     const { id, isFolder } = extractGoogleDriveFileId(trimmed);
     if (isFolder) {
       if (!id) {
@@ -229,6 +302,21 @@ export function parseVideoLink(rawUrl: string): ParsedVideoLink {
       source: 'vimeo',
       driveFileId: null,
       embedUrl: `https://player.vimeo.com/video/${vimeoId}`,
+      embeddable: true,
+      isValid: true,
+      errorCode: null,
+      errorMessage: null,
+    };
+  }
+
+  const altEmbedUrl = extractAlternativeEmbedUrl(trimmed);
+  if (altEmbedUrl) {
+    return {
+      originalUrl: rawUrl,
+      normalizedUrl: parsed.toString(),
+      source: 'external',
+      driveFileId: null,
+      embedUrl: altEmbedUrl,
       embeddable: true,
       isValid: true,
       errorCode: null,
